@@ -18,6 +18,8 @@ Cobot 按物理夹爪分别跟踪持物。显式 `arm` 选择工作手，不会�
 
 ## 快速开始
 
+在 `steward/` 目录运行 `uv run --frozen steward up --scenario inventory`，然后打开 `http://127.0.0.1:7400/console` 查看货架、库存物品和双 Piper 机械臂机器人。无桌面的 Linux 服务端可在启动命令前加 `MUJOCO_GL=egl`。也可以在已启动的控制台选择 `inventory` 并点击「加载」。仿真初始暂停，点击「继续」推进物理时间，点击「重置」恢复初始姿态。库存[场景](src/steward/inventory/scene.xml)、[机器人本体](src/steward/inventory/robot.xml)、网格和纹理随包提供。机器人有 28 个无驱动关节，无需启动 Ego Runtime 或下发任务。本地 MuJoCo 窗口可用 `steward view-inventory` 打开；macOS 使用 `mjpython -m steward.cli view-inventory`。
+
 用[机器人测试场景](docs/robot-test-scenarios/README.zh.md)在仿真中分别评估感知、操作和导航。
 
 共享的机器人 Harness 会话归属于场景中的第一个机器人；思考预览与全文读取使用该机器人的实际 ID，其他机器人不会继承此会话。

@@ -3,6 +3,7 @@
     steward build-kitchen            generate, validate and publish the Phase 0 kitchen
     steward build-toy-assembly       two tables of disassembled airplane and car toys with screws
     steward build-screw-board        table with a four-hole board, four screws, and a screwdriver
+    steward view-inventory           inspect the inventory world and its dual-Piper robot
     steward world                    run WSim + Observer + WCA + robot ports
     steward ego                      run the mobile robot's Ego Runtime + Ego API
     steward cobot-ego                run the Cobot Magic twin's Ego Runtime + Ego API (+ its scripted mission)
@@ -71,6 +72,13 @@ def _wait_forever(stoppers: list, pump=None) -> None:
         stop()
 
 
+def cmd_view_inventory(args) -> int:
+    from steward.inventory.viewer import view
+
+    view()
+    return 0
+
+
 def cmd_import_usd(args) -> int:
     """Import a robot and publish a standalone inspection scenario under the data root."""
     from steward.assets.usd import UsdImportError, import_usd
@@ -131,11 +139,13 @@ def cmd_build_screw_board(args) -> int:
 
 
 def _host(args, run_dir: Path, start: bool = True):
+    from steward.inventory import SCENARIO_NAME
     from steward.world.server import StewardHost
 
-    _require_free({"console (world)": getattr(args, "wca_port", 0),
-                   "robot": getattr(args, "robot_port", 0),
-                   "ego api": getattr(args, "api_port", 0)})
+    ports_to_check = {"console (world)": getattr(args, "wca_port", 0)}
+    if args.scenario != SCENARIO_NAME or (Path(args.root) / "scenarios" / f"{SCENARIO_NAME}.json").exists():
+        ports_to_check.update({"robot": getattr(args, "robot_port", 0), "ego api": getattr(args, "api_port", 0)})
+    _require_free(ports_to_check)
     # ``"*"`` is the port the scenario's first robot gets, whatever its id: which body a scenario
     # puts in the world is its business, and the operator asked for a fixed robot port.
     ports = {"*": args.robot_port} if getattr(args, "robot_port", 0) else {}
@@ -199,7 +209,7 @@ def _chat_config(args):
 def cmd_world(args) -> int:
     run_dir = Path(args.root) / "runs" / time.strftime("%Y%m%d-%H%M%S")
     host = _host(args, run_dir)
-    if args.ego_api:
+    if args.ego_api and not host.scenario.get("fixedBody"):
         # Whatever body this scenario has: its robots are the scenario's, not a fixed id.
         robot = next(iter(host.scenario["robots"]), None)
         if robot is None:
@@ -1033,6 +1043,7 @@ def main(argv: list[str] | None = None) -> int:
     usd.add_argument("--inertia-from-bounds", action="store_true", help="estimate missing inertias from uniform link bounding boxes")
     usd.add_argument("--drive-frequency", type=float, help="replace source gains with critically damped position drives at this frequency (Hz)")
     usd.set_defaults(fn=cmd_import_usd)
+    sub.add_parser("view-inventory", help="open the inventory scene in the MuJoCo viewer").set_defaults(fn=cmd_view_inventory)
     sub.add_parser("build-kitchen").set_defaults(fn=cmd_build_kitchen)
     sub.add_parser("build-toy-assembly").set_defaults(fn=cmd_build_toy_assembly)
     sub.add_parser("build-screw-board").set_defaults(fn=cmd_build_screw_board)

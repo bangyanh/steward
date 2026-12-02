@@ -18,6 +18,8 @@ A held-driver `drive_screw` plans from the grasp-relative bit endpoint using the
 
 ## Quick start
 
+From `steward/`, run `uv run --frozen steward up --scenario inventory` and open `http://127.0.0.1:7400/console` to view the shelves, stock and dual-Piper robot. On a headless Linux server, prefix the command with `MUJOCO_GL=egl`. You can also select `inventory` and load it from a running console. The world starts paused. Resume advances physics and reset restores the initial pose. The [scene](src/steward/inventory/scene.xml), [robot body](src/steward/inventory/robot.xml), meshes and textures ship with Steward. The robot has 28 unactuated joints and runs without an Ego Runtime or task dispatch. For the local MuJoCo window, use `steward view-inventory` (on macOS, `mjpython -m steward.cli view-inventory`).
+
 Use the [robot test scenarios](docs/robot-test-scenarios/README.md) to compare perception, manipulation, and navigation in simulation.
 
 The shared robot Harness session belongs to the scenario’s first robot; thinking previews and full-text reads use that robot’s actual ID. Other robots do not inherit its session.

@@ -82,6 +82,7 @@ def console_state(host) -> dict:
         "view": view,
         "scenario": (host.scenario or {}).get("name"),
         "embodiments": host.embodiments,
+        "fixedBody": (host.scenario or {}).get("fixedBody"),
         "phase": host.phase_state(),
         "task": (host.scenario or {}).get("task"),
         "goal": host.goal_progress(),
@@ -92,7 +93,7 @@ def console_state(host) -> dict:
         "holding": status["robots"],
         "events": status["events"],
         "robots": robots,
-        "thinking": _thinking(host),
+        "thinking": _thinking(host) if robots else {},
         "perceptionAlerts": host.active_perception_alerts(),
     }
 

@@ -371,13 +371,7 @@ class WorldSim:
     # ------------------------------------------------------------------ setup
     def _load(self, scene_dict: dict) -> None:
         self.episode = next(_EPISODES)
-        self.template = SceneState.from_dict(scene_dict)
-        cameras = [self._overview or self._default_overview()]
-        self.build: MjcfBuild = build_mjcf(self.template, timestep=self.timestep, extra_cameras=cameras,
-                                           appearance=self.appearance, fasteners=self.fasten.mode != "off")
-        if _assembly_enabled():
-            fixture_slots = reserve_support_fixtures(self.build, self.template, self.support_fixture)
-        self.model = self.build.compile()
+        fixture_slots = self._compile_scene(scene_dict)
         self.data = mujoco.MjData(self.model)
         self.build.apply_initial(self.model, self.data)
         self.robots = {e.id: _robot_state(e) for e in self.template.entities if e.role == "robot"}
@@ -400,6 +394,16 @@ class WorldSim:
             apply_start_state(self)
         self._odometry_tracks: dict[str, OdometryTrack] = {}
         self._advance_odometry()
+
+    def _compile_scene(self, scene_dict: dict) -> dict[tuple[str, str, str], str]:
+        """Compile the physical model and return its reserved support fixtures."""
+        self.template = SceneState.from_dict(scene_dict)
+        cameras = [self._overview or self._default_overview()]
+        self.build: MjcfBuild = build_mjcf(self.template, timestep=self.timestep, extra_cameras=cameras,
+                                           appearance=self.appearance, fasteners=self.fasten.mode != "off")
+        fixtures = reserve_support_fixtures(self.build, self.template, self.support_fixture) if _assembly_enabled() else {}
+        self.model = self.build.compile()
+        return fixtures
 
     def _index_bodies(self) -> None:
         self._body_entity: dict[int, str] = {}

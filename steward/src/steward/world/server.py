@@ -31,6 +31,7 @@ import mujoco
 from steward.authoring.service import AuthoringError, AuthoringService
 from steward.embodiments import EMBODIMENTS, embodiment_catalog, scenario_embodiments, with_body
 from steward.glrender import IMAGE_FORMATS
+from steward.inventory import BODY_LABEL, OVERVIEW, SCENARIO_NAME
 from steward.net import NO_CONTENT, Binary, HttpError, JsonServer, call, fetch
 from steward.observer.observer import Observer
 from steward.world.console import CONSOLE_HTML, console_state, console_thinking_text
@@ -148,6 +149,10 @@ class StewardHost:
         """Scenario ``name`` as it will load: built on first use, its robots given :attr:`body`."""
         # A builtin scenario the operator picked from the catalog is built on first use, so the
         # console offers every scene without a separate build command per root.
+        if name == SCENARIO_NAME and name not in self.authoring.list_scenarios():
+            if self.body:
+                raise HttpError(409, "inventory uses its packaged dual-Piper body")
+            return {"name": name, "fixedBody": BODY_LABEL, "robots": [], "task": "", "view": OVERVIEW}
         self.authoring.ensure_scenario(name)
         scenario = self.authoring.load_scenario(name)
         if self.body is None or set(scenario_embodiments(scenario)[r]["id"] for r in scenario["robots"]) == {self.body}:
@@ -170,9 +175,15 @@ class StewardHost:
         perception = PerceptionConfig(mode=phase_modules(self.phase)["perception"],
                                       masks=phase_modules(self.phase).get("masks", True),
                                       misnames=self._misnames_at(self.phase))
-        self.sim = WorldSim(scenario["sceneState"], speed=self.speed, seed=self.seed, freeze_idle=self.freeze_idle,
-                            appearance=self.appearance, perception=perception.with_odometry_drift(self.odom_drift),
-                            goal=scenario.get("goal"))
+        options = dict(speed=self.speed, seed=self.seed, freeze_idle=self.freeze_idle, appearance=self.appearance,
+                       perception=perception.with_odometry_drift(self.odom_drift), goal=scenario.get("goal"))
+        if name == SCENARIO_NAME and "sceneState" not in scenario:
+            from steward.inventory.world import InventoryWorld
+
+            self.sim = InventoryWorld(**options)
+            scenario["sceneState"] = self.sim.template.to_dict()
+        else:
+            self.sim = WorldSim(scenario["sceneState"], **options)
         self.scenario = scenario
         self.embodiments = scenario_embodiments(scenario)
         self.observer.reset()
@@ -297,7 +308,7 @@ class StewardHost:
     def dispatch_scenario_task(self) -> None:
         """With :attr:`dispatch_task` on, start the robot's Ego Harness on the loaded scenario's task
         in a new conversation; what keeps it from starting is reported in the chat."""
-        if not self.dispatch_task or "robot" not in self.chat.agents or self.scenario is None:
+        if not self.dispatch_task or "robot" not in self.chat.agents or not (self.scenario or {}).get("robots"):
             return
         label = self.chat.agents["robot"].label
         task = self.scenario["task"].strip()
