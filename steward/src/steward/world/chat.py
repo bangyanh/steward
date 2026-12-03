@@ -69,6 +69,12 @@ else:
         ),
     }
 
+EMBODIMENT_BRIEFS["agilex-usd"] = (
+    "本体：AgileX 双 Piper，左右臂和夹爪可用 L、R 指定，头部有两台 RGB-D 相机。"
+    "移动升降柱用 ego_predict 的 move_lift，deltaM 以米计，正值上升。"
+    "有可行回执后调用 skill_run，以编码器实测位移向操作员报告。\n"
+)
+
 ROBOT_BRIEF_HEAD = (
     "你是家用服务机器人 robot-1。操作员通过控制台给你下达新任务；在这一轮对话期间你独占控制机器人，"
     "原来的后台任务会暂停，等你这一轮结束后再继续。\n"
@@ -417,14 +423,16 @@ class HarnessChat:
             on_failure=lambda message: self._robot_alert(message),
             extra_reason=lambda: None if config.ego_api else "the robot's Ego API is not known to this host")
 
-    def set_robot_embodiment(self, embodiment_id: str | None) -> None:
+    def set_robot_embodiment(self, embodiment_id: str | None, guidance: str | None = None) -> None:
         """Refresh the robot agent's first-turn brief for the body now in the scene.
 
         :param embodiment_id: registered body id, or None to keep the Steward single-hand brief.
+        :param guidance: scenario instructions for operator turns.
         """
         if "robot" not in self.agents:
             return
-        self.agents["robot"].brief = robot_brief(embodiment_id)
+        body = EMBODIMENT_BRIEFS.get(embodiment_id, "")
+        self.agents["robot"].brief = (guidance + body + ROBOT_FOLLOW_UP) if guidance else robot_brief(embodiment_id)
 
     # ------------------------------------------------------------ public API
     def unavailable_reason(self, key: str) -> str | None:

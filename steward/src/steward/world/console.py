@@ -83,6 +83,7 @@ def console_state(host) -> dict:
         "scenario": (host.scenario or {}).get("name"),
         "embodiments": host.embodiments,
         "fixedBody": (host.scenario or {}).get("fixedBody"),
+        "chatExamples": (host.scenario or {}).get("chatExamples"),
         "phase": host.phase_state(),
         "task": (host.scenario or {}).get("task"),
         "goal": host.goal_progress(),

@@ -1,4 +1,4 @@
-"""Inventory model composition and passive dynamics."""
+"""Packaged inventory geometry, passive preview and the actuated server embodiment."""
 
 from pathlib import Path
 from xml.etree import ElementTree
@@ -54,16 +54,48 @@ def test_inventory_episode_exposes_the_native_model_in_the_world_console(tmp_pat
         catalog = call("GET", f"{url}/scenarios")["catalog"]
         assert next(entry for entry in catalog if entry["name"] == "inventory")["fixedBody"]
         state = call("GET", f"{url}/console/state")
-        assert state["paused"] and state["task"] == "" and not state["robots"]
+        assert not state["paused"] and state["task"] == ""
+        assert list(state["robots"]) == [inventory.ROBOT_ID]
         assert state["view"]["lookat"] == inventory.OVERVIEW["lookat"]
         assert len(state["groundTruth"]) == 74
         assert any(box["role"] == "robot" and min(box["size"]) > 0 for box in state["groundTruth"])
         scene = call("GET", f"{url}/wca/scene")
         assert not validate_world(scene)
         robot = next(e for e in scene["entities"] if e["role"] == "robot")
-        assert sum(j["type"]["value"] != "fixed" for j in robot["body"]["joints"]) == 28
-        assert host.sim.model.ngeom == 2595
-        assert not host.robot_servers and not host.ego_apis
-        assert not call("GET", f"{url}/wca/status")["freezeIdle"]
+        assert robot["asset"]["id"] == inventory.BODY_ID
+        assert len(robot["body"]["links"]) > 2
+        port = host.robot_servers[inventory.ROBOT_ID].url
+        sensors = call("GET", port + "/sensors/proprioception")
+        assert sensors["joints"]["lift"] == pytest.approx(-0.45, abs=0.002)
+        assert {"L_joint1", "R_joint1"} <= sensors["joints"].keys()
+        assert len(sensors["grippers"]) == 2
+        assert {cam["id"] for cam in host.sim.robot_cameras(inventory.ROBOT_ID)} == {"head_camera", "wide_camera"}
+        assert call("GET", f"{url}/wca/status")["freezeIdle"]
+        host.sim.reset()
+        assert len(host.sim.template.entities) == 74
+        assert not list((tmp_path / "scenarios").glob("*.json"))
     finally:
         host.stop()
+
+
+def test_inventory_drives_its_base_arms_and_grippers_independently():
+    from steward.inventory.world import InventoryWorld
+
+    sim = InventoryWorld(inventory.scenario()["sceneState"])
+    try:
+        rid = inventory.ROBOT_ID
+        start = sim.proprioception(rid)
+        sim.command(rid, {"base": [0.05, -1.05, np.pi / 2],
+                          "joints": {"L_joint1": 0.12, "R_joint1": -0.12},
+                          "gripper": {g: "close" for g in start["grippers"]}})
+        mujoco.mj_step(sim.model, sim.data, nstep=650)
+        feedback = sim.proprioception(rid)
+        assert feedback["joints"]["L_joint1"] == pytest.approx(0.12, abs=0.02)
+        assert feedback["joints"]["R_joint1"] == pytest.approx(-0.12, abs=0.02)
+        assert sim._entity_pose(rid)["p"][0] == pytest.approx(0.05, abs=0.01)
+        assert all(g["state"] == "closed" for g in feedback["grippers"].values())
+        sim.command(rid, {"gripper": {"L_link6": "open"}})
+        grips = sim.proprioception(rid)["grippers"]
+        assert grips["L_link6"]["state"] == "open" and grips["R_link6"]["state"] == "closed"
+    finally:
+        sim.stop()

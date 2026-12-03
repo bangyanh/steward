@@ -18,7 +18,9 @@ Cobot 按物理夹爪分别跟踪持物。显式 `arm` 选择工作手，不会�
 
 ## 快速开始
 
-在 `steward/` 目录运行 `uv run --frozen steward up --scenario inventory`，然后打开 `http://127.0.0.1:7400/console` 查看货架、库存物品和双 Piper 机械臂机器人。无桌面的 Linux 服务端可在启动命令前加 `MUJOCO_GL=egl`。也可以在已启动的控制台选择 `inventory` 并点击「加载」。仿真初始暂停，点击「继续」推进物理时间，点击「重置」恢复初始姿态。库存[场景](src/steward/inventory/scene.xml)、[机器人本体](src/steward/inventory/robot.xml)、网格和纹理随包提供。机器人有 28 个无驱动关节，无需启动 Ego Runtime 或下发任务。本地 MuJoCo 窗口可用 `steward view-inventory` 打开；macOS 使用 `mjpython -m steward.cli view-inventory`。
+在 `steward/` 目录运行 `uv run --frozen steward up --scenario inventory`，然后打开 `http://127.0.0.1:7400/console`。无桌面的 Linux 服务端设置 `MUJOCO_GL=egl`。在操作员对话中选择「机器人 · inventory-robot」，输入「把升降柱抬高 5 厘米」。Ego Harness 用 `move_lift` 预测以米为单位的带符号位移，执行回执，再报告编码器测得的行程。「停止」可中断正在执行的动作。仓库包含 73 件可移动库存，启动时任务为空。注册的 AgileX 双 Piper 本体提供平面底盘、双臂、夹爪、编码器和两台头部 RGB-D 相机。升降柱初始位置为标定行程内的 −0.45 米。要查看原始几何和 28 个被动关节，运行 `steward view-inventory`（macOS 使用 `mjpython -m steward.cli view-inventory`）。[仓库](src/steward/inventory/scene.xml)和[被动机器人模型](src/steward/inventory/robot.xml)随 Steward 提供。
+
+使用 ChatGPT 订阅对话时，先运行 `bash scripts/setup-dsh-profiles.sh` 初始化 Steward 配置。将 [ChatGPT 配置](config/chatgpt.patch.yml)合并到 `var/dsh/robot-1/profiles/ego/cordis.patch.yml`，在使用同一 `DSH_HOME` 的 DSH Web 配置中为 `openai-codex` 选择「Sign in with ChatGPT」并授权。Ego 的无界面进程从该目录读取和刷新授权。要让 World 对话也使用这份订阅，将配置合并到 `world-task`，并将其中的 `credentials.config.path` 设为 Ego 目录下 `.credentials.yaml` 的绝对路径。
 
 用[机器人测试场景](docs/robot-test-scenarios/README.zh.md)在仿真中分别评估感知、操作和导航。
 

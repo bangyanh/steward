@@ -1091,7 +1091,7 @@ class WorldSim:
                 continue
             if any(other.holding_any(eid) for eid in self._fastening.component(ent.id) for other in self.robots.values()):
                 continue
-            obb = entity_obb(self.model, self.data, self.build.names[ent.id])
+            obb = self.entity_obb(ent.id)
             holder = container.get(ent.id)
             if holder is not None and _is_pourable(self.template.entity(holder)) and self._covered(holder):
                 box = self.entity_obb(holder)
@@ -1682,7 +1682,7 @@ class WorldSim:
             part = (ent.id, tuple(links or ()))
             if part in seen:
                 continue
-            obb = entity_obb(self.model, self.data, self.build.names[ent.id], links)
+            obb = self.entity_obb(ent.id, links)
             target_bodies = set(entity_body_ids(self.model, self.build.names[ent.id], links))
             if not self._visible(obb, cam_inv, cam_p, half_h, half_v, robot_base, target_bodies):
                 continue

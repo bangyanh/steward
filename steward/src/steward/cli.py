@@ -139,13 +139,10 @@ def cmd_build_screw_board(args) -> int:
 
 
 def _host(args, run_dir: Path, start: bool = True):
-    from steward.inventory import SCENARIO_NAME
     from steward.world.server import StewardHost
 
-    ports_to_check = {"console (world)": getattr(args, "wca_port", 0)}
-    if args.scenario != SCENARIO_NAME or (Path(args.root) / "scenarios" / f"{SCENARIO_NAME}.json").exists():
-        ports_to_check.update({"robot": getattr(args, "robot_port", 0), "ego api": getattr(args, "api_port", 0)})
-    _require_free(ports_to_check)
+    _require_free({"console (world)": getattr(args, "wca_port", 0),
+                   "robot": getattr(args, "robot_port", 0), "ego api": getattr(args, "api_port", 0)})
     # ``"*"`` is the port the scenario's first robot gets, whatever its id: which body a scenario
     # puts in the world is its business, and the operator asked for a fixed robot port.
     ports = {"*": args.robot_port} if getattr(args, "robot_port", 0) else {}
@@ -209,7 +206,7 @@ def _chat_config(args):
 def cmd_world(args) -> int:
     run_dir = Path(args.root) / "runs" / time.strftime("%Y%m%d-%H%M%S")
     host = _host(args, run_dir)
-    if args.ego_api and not host.scenario.get("fixedBody"):
+    if args.ego_api:
         # Whatever body this scenario has: its robots are the scenario's, not a fixed id.
         robot = next(iter(host.scenario["robots"]), None)
         if robot is None:

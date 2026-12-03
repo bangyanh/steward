@@ -31,7 +31,7 @@ import mujoco
 from steward.authoring.service import AuthoringError, AuthoringService
 from steward.embodiments import EMBODIMENTS, embodiment_catalog, scenario_embodiments, with_body
 from steward.glrender import IMAGE_FORMATS
-from steward.inventory import BODY_LABEL, OVERVIEW, SCENARIO_NAME
+from steward.inventory import BODY_ID, SCENARIO_NAME, scenario as inventory_scenario
 from steward.net import NO_CONTENT, Binary, HttpError, JsonServer, call, fetch
 from steward.observer.observer import Observer
 from steward.world.console import CONSOLE_HTML, console_state, console_thinking_text
@@ -150,9 +150,9 @@ class StewardHost:
         # A builtin scenario the operator picked from the catalog is built on first use, so the
         # console offers every scene without a separate build command per root.
         if name == SCENARIO_NAME and name not in self.authoring.list_scenarios():
-            if self.body:
+            if self.body and self.body != BODY_ID:
                 raise HttpError(409, "inventory uses its packaged dual-Piper body")
-            return {"name": name, "fixedBody": BODY_LABEL, "robots": [], "task": "", "view": OVERVIEW}
+            return inventory_scenario()
         self.authoring.ensure_scenario(name)
         scenario = self.authoring.load_scenario(name)
         if self.body is None or set(scenario_embodiments(scenario)[r]["id"] for r in scenario["robots"]) == {self.body}:
@@ -177,10 +177,10 @@ class StewardHost:
                                       misnames=self._misnames_at(self.phase))
         options = dict(speed=self.speed, seed=self.seed, freeze_idle=self.freeze_idle, appearance=self.appearance,
                        perception=perception.with_odometry_drift(self.odom_drift), goal=scenario.get("goal"))
-        if name == SCENARIO_NAME and "sceneState" not in scenario:
+        if name == SCENARIO_NAME and scenario.get("fixedBody"):
             from steward.inventory.world import InventoryWorld
 
-            self.sim = InventoryWorld(**options)
+            self.sim = InventoryWorld(scenario["sceneState"], **options)
             scenario["sceneState"] = self.sim.template.to_dict()
         else:
             self.sim = WorldSim(scenario["sceneState"], **options)
@@ -193,7 +193,7 @@ class StewardHost:
             self.chat.agents["robot"].label = robot_label
             # Tell the Ego Harness which body it is (single-hand Steward vs dual-arm Cobot).
             body_id = next((e["id"] for e in self.embodiments.values() if e.get("registered")), None)
-            self.chat.set_robot_embodiment(body_id)
+            self.chat.set_robot_embodiment(body_id, scenario.get("operatorGuidance"))
         # A robot that left with the previous episode takes its port with it: the port is how
         # clients reach a robot, and nothing is behind it once the robot is gone.
         for rid in list(self.robot_servers):
