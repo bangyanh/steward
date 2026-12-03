@@ -2,9 +2,7 @@
 
 [English](README.md) | 中文
 
-这是面向 toy 装配配置的一个新增可选 Python 包，对应提交 `07147e7764f5dce30838a9f3632d497f8067aeb8`。
-它不修改原有的 Steward/GPU 源码、装配策略、技能、任务或成功判据。
-使用原来的 Steward 入口不会开启 NPU；只有显式使用本包入口才开启。不包含模型权重。
+toy 装配配置提供可选的昇腾渲染器和 SAM 3 分割服务。库存场景使用单张昇腾卡输出带纹理的 RGB、米制深度和几何体 ID。仿真进程与加速卡工作进程可以使用独立的 Python 环境。
 
 ## 组成
 
@@ -16,12 +14,12 @@
 
 物理和场景元数据仍在 CPU 上；像素求交、阴影、光照和纹理采样在 NPU 上执行。
 
-## 安装和启用
+## 依赖和安装
 
 验证环境：910B3 64 GiB、CANN 8.5.2、Python 3.11、torch/torch_npu 2.10.0，
 模拟端 MuJoCo 3.17.0。分割端还需 SAM 3 和本地 `sam3.pt`。
 先按机器实际环境准备 CANN、动态库、匹配的 PyTorch/NPU 依赖；本包不会自动升级这些。
-SAM 需要四处兼容改动：固定官方版本与补丁见 `dependencies/README.md`，
+SAM 需要四处兼容改动：固定官方版本与补丁见 `dependencies/README.md` 和[版本清单](dependencies/sam3-pin.json)，
 补丁的前后文件哈希也已记录。不要直接用任意未修改的 SAM 安装代替。
 
 在需要导入本包的 Python 环境中执行（依赖已准备好时）：
@@ -33,10 +31,11 @@ python -m pip install --no-deps -e /path/to/this/directory
 模拟进程与 NPU 工作进程可以使用不同 Python 环境，两边均需安装本包或配置 `PYTHONPATH`。
 模拟端需要原 Steward 和 MuJoCo；工作进程需要 NumPy、torch、torch_npu。
 
+## 启用渲染
+
 ```sh
 export STEWARD_ASSEMBLY_PROFILE=toy
 export NPU_DEVICE=0
-# 只有使用独立 NPU Python 环境时才需要：
 export STEWARD_NPU_PYTHON=/path/to/npu/environment/bin/python
 python -m steward_npu --help
 ```
@@ -48,7 +47,7 @@ A800 深度采样对齐（`STEWARD_NPU_MATCH_A800_DEPTH=1`）；仅支持 0/4 �
 `STEWARD_NPU_RENDER_MEMORY_FRACTION=0.25`。显存比例是分配器上限，不是实测占用，
 也不代表预留了整张卡。每个实验进程启动一个渲染工作进程，同进程相机共用。
 
-启动分割服务：
+## 启动分割服务
 
 ```sh
 export ASCEND_RT_VISIBLE_DEVICES=0
@@ -86,7 +85,7 @@ NPU 在头部大图上比 CPU 快，小图更慢；三种画面均比 A800 慢�
 6 毫米判据 0 局成功。** 成功局约 81.7 分钟首次达到四颗，131.1 分钟结束，
 最大横向误差 16.55 毫米。32 局的批次正在进行。
 
-渲染仍有限制：仅针对不透明盒子/圆柱、透视相机、方向光与 RGB 立方体纹理。
+toy 装配渲染器支持不透明盒子/圆柱、透视相机、方向光与 RGB 立方体纹理。
 不支持通用网格、透明材质、完整 OpenGL 阴影/抗锯齿等效果。NPU 与 GPU/CPU 的图像
 不是逐像素一致，边缘可能有很大的深度误差。
 
@@ -97,3 +96,15 @@ PYTHONPATH=src python -m unittest discover -s tests -v
 ```
 
 检查范围和在 NPU 机器上的回归结果见 `validation/README.md`。
+
+## 库存场景光栅化
+
+库存场景使用三角形光栅化渲染不透明网格、盒子和圆柱。工作进程需要 `inventory` 可选依赖（Numba）、PyTorch 和 torch_npu。CPU 负责三角形投影和分块，NPU 负责采样点覆盖、深度、光照及多级纹理过滤。仿真进程从同一帧读取 RGB、沿光轴的米制深度和 MuJoCo 分割。RGB 支持 0、1、4 三种采样配置，深度和几何体 ID 取像素中心。库存场景支持不投射阴影的方向光。
+
+在 `steward/npu` 下运行以下命令，两个 Python 环境都需能导入 Steward 仿真侧所用模块和此扩展的相应组件。分开环境时，通过 `STEWARD_NPU_PYTHON` 指定工作进程解释器。
+
+```sh
+NPU_DEVICE=0 python -m steward_npu world --scenario inventory
+MUJOCO_GL=osmesa STEWARD_ASSEMBLY_PROFILE=off OPENBLAS_NUM_THREADS=1 LP_NUM_THREADS=8 NPU_DEVICE=0 \
+  python tests/benchmark_inventory_raster.py --output /tmp/inventory-raster --pairs 20
+```

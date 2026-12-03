@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write steward/npu/README.md
+/optional-ascend-npu-backends:
+  en: ed6d907a93d4725a
+  zh: af5b2ec0db621b47
+/optional-ascend-npu-backends/components:
+  en: e8bc6b8621308cf3
+  zh: ea7bd917244556ee
+/optional-ascend-npu-backends/dependencies-and-installation:
+  en: f1fd6aefe67602b5
+  zh: 766c1b055d0bb84b
+/optional-ascend-npu-backends/enable-rendering:
+  en: 672b5b77cf59853f
+  zh: 5a02f7b974d43617
+/optional-ascend-npu-backends/start-perception:
+  en: 631887398a02a007
+  zh: b1f4850cb8e5647e
+/optional-ascend-npu-backends/measured-scope-and-limitations:
+  en: e8abaf04a309adf6
+  zh: 54e26ef57e9164e3
+/optional-ascend-npu-backends/validation:
+  en: ef4b84089eb30f68
+  zh: 4fc7f139772be611
+/optional-ascend-npu-backends/inventory-rasterization:
+  en: 7bc3551856b1d9ed
+  zh: c8a97b560503a28c

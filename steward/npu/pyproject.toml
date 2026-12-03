@@ -10,6 +10,9 @@ description = "Opt-in experimental Ascend rendering and SAM 3 backends for Stewa
 requires-python = ">=3.11"
 dependencies = ["numpy>=1.26", "pillow>=10", "torch>=2.1", "mujoco>=3.3"]
 
+[project.optional-dependencies]
+inventory = ["numba>=0.61.2"]
+
 [project.scripts]
 steward-npu = "steward_npu.__main__:main"
 steward-sam3 = "steward_npu.perception.sam3_api_srv:main"

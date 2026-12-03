@@ -1,13 +1,39 @@
 """Explicit experimental NPU renderer for live MuJoCo scenes; no CPU pixel fallback."""
 
-import os, pickle, subprocess, time, json, sys, threading
+import json
+import os
+import pickle
+import subprocess
+import sys
+import threading
+import time
 from pathlib import Path
+from weakref import WeakKeyDictionary
+
 import mujoco
 import numpy as np
 
 _ORIGINAL = mujoco.Renderer
 _worker = None
 _worker_lock = threading.RLock()
+
+
+def start_worker():
+    """Launch a private renderer on the selected physical card."""
+    if "NPU_DEVICE" not in os.environ:
+        raise RuntimeError("Explicit NPU_DEVICE required")
+    device = os.environ["NPU_DEVICE"]
+    if not device.isdecimal():
+        raise ValueError("NPU_DEVICE must be one non-negative physical card index")
+    env = os.environ.copy()
+    env["ASCEND_RT_VISIBLE_DEVICES"] = device
+    python = os.environ.get("STEWARD_NPU_PYTHON", sys.executable)
+    return subprocess.Popen(
+        [python, "-m", "steward_npu.renderer.render_worker"],
+        env=env,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+    )
 
 
 def snapshot(model, scene, width, height):
@@ -119,36 +145,13 @@ class DynamicNpuRenderer:
             return self._render_locked(out=out)
 
     def _render_locked(self, *, out=None):
-        global _worker
         if self._closed:
             raise RuntimeError("Renderer closed")
         if self._buffers is None:
-            if _worker is None or _worker.poll() is not None:
-                if "NPU_DEVICE" not in os.environ:
-                    raise RuntimeError("Explicit NPU_DEVICE required")
-                device = os.environ["NPU_DEVICE"]
-                if not device.isdecimal():
-                    raise ValueError(
-                        "NPU_DEVICE must be one non-negative physical card index"
-                    )
-                env = os.environ.copy()
-                env["ASCEND_RT_VISIBLE_DEVICES"] = device
-                python = os.environ.get("STEWARD_NPU_PYTHON", sys.executable)
-                _worker = subprocess.Popen(
-                    [python, "-m", "steward_npu.renderer.render_worker"],
-                    env=env,
-                    stdin=subprocess.PIPE,
-                    stdout=subprocess.PIPE,
-                )
+            worker = _live_worker()
             started = time.perf_counter()
             try:
-                pickle.dump(
-                    snapshot(self._model, self.scene, self.width, self.height),
-                    _worker.stdin,
-                    protocol=5,
-                )
-                _worker.stdin.flush()
-                result = pickle.load(_worker.stdout)
+                result = self._frame_request(worker)
             except (BrokenPipeError, EOFError, OSError) as exc:
                 shutdown_worker()
                 raise RuntimeError(
@@ -182,11 +185,86 @@ class DynamicNpuRenderer:
             return out
         return result
 
+    def _frame_request(self, worker):
+        return _request(
+            worker, snapshot(self._model, self.scene, self.width, self.height)
+        )
+
     def close(self):
         if self._closed:
             return
         self._closed = True
         self._buffers = None
+
+
+def _live_worker():
+    global _worker
+    if _worker is None or _worker.poll() is not None:
+        if _worker is not None:
+            shutdown_worker()
+        _worker = start_worker()
+    return _worker
+
+
+def _request(worker, message):
+    pickle.dump(message, worker.stdin, protocol=5)
+    worker.stdin.flush()
+    return pickle.load(worker.stdout)
+
+
+class InventoryNpuRenderer(DynamicNpuRenderer):
+    """Share immutable compiled assets across sensor cameras and world-view model copies."""
+
+    _keys = WeakKeyDictionary()
+
+    @classmethod
+    def prepare_model(cls, model):
+        """Upload model assets before the world publishes its camera endpoints."""
+        with _worker_lock:
+            try:
+                cls._load(_live_worker(), model)
+            except (BrokenPipeError, EOFError, OSError) as exc:
+                shutdown_worker()
+                raise RuntimeError(
+                    "NPU worker exited while loading inventory assets"
+                ) from exc
+
+    @classmethod
+    def _load(cls, worker, model):
+        from .inventory_scene import appearance, meshes, model_key
+
+        if model not in cls._keys:
+            cls._keys[model] = model_key(model)
+        key = cls._keys[model]
+        if getattr(worker, "inventory_key", None) == key:
+            return
+        geometry = meshes(model)
+        result = _request(
+            worker,
+            {
+                "operation": "raster_init",
+                "meshes": geometry,
+                "appearance": appearance(model, geometry),
+                "quads": int(model.vis.quality.numquads),
+                "slices": int(model.vis.quality.numslices),
+            },
+        )
+        if "error" in result:
+            raise RuntimeError("NPU model initialization: " + result["error"])
+        worker.inventory_key = key
+
+    def _frame_request(self, worker):
+        from .inventory_scene import color_frame
+
+        self._load(worker, self._model)
+        return _request(
+            worker,
+            {
+                "operation": "raster_rgb",
+                "frame": color_frame(self, self._model),
+                "geom_type": int(mujoco.mjtObj.mjOBJ_GEOM),
+            },
+        )
 
 
 def shutdown_worker():
@@ -221,7 +299,7 @@ import atexit
 atexit.register(shutdown_worker)
 
 
-def install():
+def install(*, inventory=False):
     if os.environ.get("STEWARD_RENDER_BACKEND") != "npu_dynamic":
         raise RuntimeError("STEWARD_RENDER_BACKEND=npu_dynamic required")
-    mujoco.Renderer = DynamicNpuRenderer
+    mujoco.Renderer = InventoryNpuRenderer if inventory else DynamicNpuRenderer

@@ -2,6 +2,7 @@
 
 from xml.etree import ElementTree
 
+import mujoco
 import numpy as np
 
 from steward.inventory import OVERVIEW, ROBOT_ID, SCENE_PATH
@@ -34,6 +35,9 @@ class InventoryWorld(WorldSim):
                 room.append(section)
         self.build.xml = ElementTree.tostring(room, encoding="unicode")
         self.model = self.build.compile()
+        prepare_model = getattr(mujoco.Renderer, "prepare_model", None)
+        if prepare_model is not None:
+            prepare_model(self.model)
         self.timestep = self.model.opt.timestep
         names = self.build.names[ROBOT_ID]
         bodies = [self.model.body(name).id for name in names.bodies.values()]

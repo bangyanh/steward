@@ -2,11 +2,7 @@
 
 English | [中文](README.zh.md)
 
-This is an additive Python extension for the toy assembly profile, tested against
-commit `07147e7764f5dce30838a9f3632d497f8067aeb8`. It does not modify the original
-Steward/GPU source, assembly policy, skills, task or success thresholds. Importing
-`steward_npu` does not enable a backend. This directory contains source, focused
-tests and small validation summaries; model weights are not included.
+The toy assembly profile offers an opt-in Ascend renderer and SAM 3 segmentation service. The inventory world renders textured RGB, metric depth and geometry IDs on one Ascend device. The simulation process and the accelerator worker can use separate Python installations.
 
 ## Components
 
@@ -30,7 +26,7 @@ torch_npu installation supplied for your machine; this package does not install 
 upgrade those system components. SAM 3 and a locally provisioned `sam3.pt` checkpoint
 are additional requirements for the perception service. No checkpoint is bundled.
 Use the pinned official SAM commit and four-file compatibility patch described in
-[`dependencies/README.md`](dependencies/README.md); an arbitrary unmodified SAM
+`dependencies/README.md` with its [version manifest](dependencies/sam3-pin.json); an arbitrary unmodified SAM
 installation is not equivalent to the tested environment.
 The measured SAM installation identifies itself as version 0.1.0; see validation
 notes for the exact scope of this environment-based test.
@@ -54,10 +50,8 @@ in the Python implementation.
 ```sh
 export STEWARD_ASSEMBLY_PROFILE=toy
 export NPU_DEVICE=0
-# Optional when the simulation and NPU environments are different:
 export STEWARD_NPU_PYTHON=/path/to/npu/environment/bin/python
 python -m steward_npu --help
-# Replace --help with the same arguments used with python -m steward.cli.
 ```
 
 This wrapper selects `STEWARD_RENDER_BACKEND=npu_dynamic` and defaults
@@ -102,7 +96,7 @@ metrics. `--profile-stages` synchronizes stages and changes measured latency.
 
 ## Measured scope and limitations
 
-The renderer supports perspective cameras, opaque boxes/circular cylinders,
+The toy assembly renderer supports perspective cameras, opaque boxes/circular cylinders,
 directional lights and RGB cubemap textures. Meshes, transparency, general OpenGL
 materials, mipmaps and exact multisample RGB are not implemented. Unsupported
 geometry fails rather than silently switching to CPU rendering. The A800 depth
@@ -145,3 +139,15 @@ PYTHONPATH=src python -m unittest discover -s tests -v
 `tests/compare_renderer.py` accepts an external original adapter directory and scene
 snapshot directory, and checks RGB/depth/IDs plus the measured resolved-depth pass.
 Hardware validation results and their scope are recorded in `validation/README.md`.
+
+## Inventory rasterization
+
+The inventory profile uses an opaque triangle rasterizer for mesh, box and cylinder geometry. The worker needs the `inventory` extra (Numba), PyTorch and torch_npu. CPU code projects triangles and bins them by tile. The NPU evaluates sample coverage, depth, lighting and mip-filtered textures. The simulation receives RGB, metric axial depth and MuJoCo segmentation from one frame. Supported RGB sample counts are 0, 1 and 4; depth and geometry IDs use pixel centres. The inventory lighting path accepts directional lights without cast shadows.
+
+Run these commands from `steward/npu` with Steward and this extension on both Python paths. Select the worker interpreter with `STEWARD_NPU_PYTHON` when using separate environments.
+
+```sh
+NPU_DEVICE=0 python -m steward_npu world --scenario inventory
+MUJOCO_GL=osmesa STEWARD_ASSEMBLY_PROFILE=off OPENBLAS_NUM_THREADS=1 LP_NUM_THREADS=8 NPU_DEVICE=0 \
+  python tests/benchmark_inventory_raster.py --output /tmp/inventory-raster --pairs 20
+```
