@@ -26,3 +26,6 @@
 /optional-ascend-npu-backends/inventory-rasterization:
   en: 7bc3551856b1d9ed
   zh: c8a97b560503a28c
+/optional-ascend-npu-backends/t2-texture-rendering-for-inventory:
+  en: d2544f17b112d04c
+  zh: 20a888207472d42f

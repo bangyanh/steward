@@ -151,3 +151,19 @@ NPU_DEVICE=0 python -m steward_npu world --scenario inventory
 MUJOCO_GL=osmesa STEWARD_ASSEMBLY_PROFILE=off OPENBLAS_NUM_THREADS=1 LP_NUM_THREADS=8 NPU_DEVICE=0 \
   python tests/benchmark_inventory_raster.py --output /tmp/inventory-raster --pairs 20
 ```
+
+## T2 texture rendering for inventory
+
+Select `npu_tex` to render textured RGB, metric depth and MuJoCo object IDs with the Ascend C operators. The inventory world exports and uploads its mesh geometry, materials and textures before serving camera requests. Each camera update sends body poses and the view frustum to a resident worker. RGB uses a single sample per pixel and a fixed directional shading factor. Scene lighting and four-sample RGB are available through the existing inventory backend.
+
+From the repository root, set `ASCEND_TOOLKIT_HOME` to your CANN installation and `STEWARD_NPU_PYTHON` to the worker interpreter with PyTorch and torch_npu. Build the operators once, then load both environments before launching the world. An editable installation or the source tree supplies the AscendSim files. Set `STEWARD_ASCENDSIM_DIR` to their location when using a wheel.
+
+```sh
+t2=steward/npu/ascendsim/common/npu_ascriptor_t2
+ASCENDSIM_NPU_PYTHON="$STEWARD_NPU_PYTHON" bash "$t2/compile.sh"
+source "$ASCEND_TOOLKIT_HOME/set_env.sh"
+source "$t2/build/custom_op/vendors/customize/bin/set_env.bash"
+NPU_DEVICE=0 STEWARD_RENDER_BACKEND=npu_tex python -m steward_npu world --scenario inventory
+```
+
+To measure the two robot cameras and the console producer on one card, run `python steward/npu/tests/benchmark_raster_fps.py npu_tex /tmp/inventory-tex.json --offsamples 0` in the configured environment. Use `npu` with `--offsamples 0` or `4` for the tiled rasterizer. The benchmark warms each view twice and times 20 frames. The paired measurement includes RGB, depth and IDs for both cameras.

@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import io
 import json
+import os
 from contextlib import ExitStack
 from pathlib import Path
 from time import perf_counter, sleep
@@ -20,8 +21,9 @@ from steward.world.world_view import WorldViewRenderer
 from steward_npu.renderer.dynamic_renderer import install, shutdown_worker
 
 parser = argparse.ArgumentParser()
-parser.add_argument("backend", choices=["npu", "cpu"])
+parser.add_argument("backend", choices=["npu", "cpu", "npu_tex"])
 parser.add_argument("output", type=Path)
+parser.add_argument("--offsamples", type=int, choices=[0, 4], default=4)
 args = parser.parse_args()
 count, warm = 20, 2
 
@@ -65,13 +67,19 @@ def record(key, stats_):
 
 
 if args.backend == "npu":
+    os.environ["STEWARD_RENDER_BACKEND"] = "npu_dynamic"
     install(inventory=True)
+elif args.backend == "npu_tex":
+    from steward_npu.renderer_tex.tex_renderer import install, shutdown_worker
+
+    os.environ["STEWARD_RENDER_BACKEND"] = "npu_tex"
+    install()
 with ExitStack() as stack:
     stack.callback(shutdown_worker)
     sim = InventoryWorld(scenario()["sceneState"])
     stack.callback(sim.stop)
     m = sim.model
-    assert m.vis.quality.offsamples == 4
+    m.vis.quality.offsamples = args.offsamples
     state = hashlib.sha256(
         sim.data.qpos.tobytes() + sim.data.qvel.tobytes()
     ).hexdigest()
@@ -79,7 +87,8 @@ with ExitStack() as stack:
         "backend": args.backend,
         "samples": count,
         "warmups": warm,
-        "offsamples": 4,
+        "offsamples": args.offsamples,
+        "npu_device": os.environ.get("NPU_DEVICE") if args.backend != "cpu" else None,
         "mujoco": mujoco.__version__,
         "frozen_initial_state": state,
         "measurements": {},
@@ -105,6 +114,8 @@ with ExitStack() as stack:
 
             report["renderer"] = glGetString(GL_RENDERER).decode()
             assert "llvmpipe" in report["renderer"].lower()
+        elif args.backend == "npu_tex":
+            assert r.last_timing["worker"]["worker_s"] > 0
         else:
             assert r.last_timing["worker_s"] > 0
         st["size"] = [w, h]

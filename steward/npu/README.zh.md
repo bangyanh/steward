@@ -108,3 +108,19 @@ NPU_DEVICE=0 python -m steward_npu world --scenario inventory
 MUJOCO_GL=osmesa STEWARD_ASSEMBLY_PROFILE=off OPENBLAS_NUM_THREADS=1 LP_NUM_THREADS=8 NPU_DEVICE=0 \
   python tests/benchmark_inventory_raster.py --output /tmp/inventory-raster --pairs 20
 ```
+
+## Inventory 的 T2 贴图渲染
+
+选择 `npu_tex` 后，Ascend C 算子输出贴图 RGB、以米为单位的深度和 MuJoCo 对象 ID。Inventory 会在提供相机服务之前导出并上传网格、材质和贴图。每次相机更新只向常驻工作进程发送物体位姿与相机视锥。RGB 使用每像素一个样本和固定方向的明暗系数。原有 inventory 后端可以提供场景光照和四采样 RGB。
+
+从仓库根目录运行以下命令。将 `ASCEND_TOOLKIT_HOME` 指向 CANN 安装目录，将 `STEWARD_NPU_PYTHON` 指向安装了 PyTorch 和 torch_npu 的工作进程解释器。算子只需编译一次，启动前加载 CANN 和自定义算子环境。可编辑安装或源码工作树提供 AscendSim 文件，使用 wheel 时请通过 `STEWARD_ASCENDSIM_DIR` 指定这些文件的位置。
+
+```sh
+t2=steward/npu/ascendsim/common/npu_ascriptor_t2
+ASCENDSIM_NPU_PYTHON="$STEWARD_NPU_PYTHON" bash "$t2/compile.sh"
+source "$ASCEND_TOOLKIT_HOME/set_env.sh"
+source "$t2/build/custom_op/vendors/customize/bin/set_env.bash"
+NPU_DEVICE=0 STEWARD_RENDER_BACKEND=npu_tex python -m steward_npu world --scenario inventory
+```
+
+配置好上述环境后，运行 `python steward/npu/tests/benchmark_raster_fps.py npu_tex /tmp/inventory-tex.json --offsamples 0` 可测量同一卡上的两路相机和控制台出图速度。分块光栅后端使用 `npu` 并指定 `--offsamples 0` 或 `4`。每项预热 2 帧、计时 20 帧。双相机指标包含两路 RGB、深度和 ID。
