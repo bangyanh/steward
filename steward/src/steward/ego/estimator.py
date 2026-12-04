@@ -124,6 +124,8 @@ class Track:
     last_seen: float
     existence: float = 0.5
     held: bool = False
+    ideal_instance: int | None = None
+    ideal_quat: list[float] | None = None
     held_by: str | None = None
     held_since: float = 0.0
     carried_by: str | None = None
@@ -665,6 +667,31 @@ class EgoEstimator:
                                        self.config.ownership_var_cap)
         cameras = [c["id"] for c in frame.get("cameras", []) if c["id"] in self.cameras] or [self.primary_camera]
         cams = {c: self.camera_pose(camera=c) for c in cameras}
+        detections = frame.get("detections", [])
+        if frame.get("idealInstances"):
+            known = {t.ideal_instance: t for t in self.tracks.values()}
+            seen = set()
+            for det in detections:
+                cam = det.get("camera", self.primary_camera)
+                if cam not in cams:
+                    continue
+                world = pose_compose(cams[cam], det["pose"])
+                pos, yaw = np.asarray(world["p"]), yaw_from_quat(world["q"])
+                token = det["idealInstance"]
+                track = known.get(token)
+                if track is None:
+                    track = self._new_track(det, pos, yaw, 0.003)
+                    if track is None:
+                        continue
+                    track.ideal_instance = token
+                else:
+                    self._fuse(track, det, pos, yaw, 0.003)
+                track.ideal_quat = world["q"]
+                track.size = np.asarray(det["size"])
+                seen.add(track.id)
+            self._decay_unseen(cams, seen)
+            self.version += 1
+            return
         measurements = []
         if _assembly_enabled():
             for det in frame.get("detections", []):
@@ -707,7 +734,7 @@ class EgoEstimator:
             # the held track, one per camera, ahead of the nearest-first race: letting a free
             # track win them keeps a phantom alive beside the load (a held car body fed one at its
             # old dock spot for minutes, and the ids changed hands every pick+align cycle).
-            for k, (det, pos, _yaw, _sigma) in enumerate(measurements):
+            for k, (det, pos, *_) in enumerate(measurements):
                 cam = camera_of[k]
                 if held.id in seen_by[cam] or not compatible(det["category"], held.perceived_category):
                     continue
@@ -7438,7 +7465,10 @@ class EgoEstimator:
                 body=RigidTree(root=Est(value=root_value, unc={"kind": "categorical", "p": p["root"]}, src="prior"),
                                links=[link]),
                 existence=round(track.existence, 4),
-                state_vars={**({"color": Est(value=track.color, src=src)} if track.color else {}),
+                state_vars={**({"idealInstance": Est(value={"id": track.ideal_instance, "q": track.ideal_quat,
+                                                            "size": track.size.tolist()}, t=track.last_seen, src=src)}
+                               if track.ideal_instance is not None else {}),
+                            **({"color": Est(value=track.color, src=src)} if track.color else {}),
                             **({"geometryCheck":Est(value=track.geometry_check,src="inferred")} if sr.size_enabled() and track.geometry_check else {}),
                             **({"orientation": Est(value={
                                 "marker": "[RSI_HOLE_REGISTER]" if registration else "[RSI_YAW_AMBIGUOUS]",
@@ -7553,7 +7583,10 @@ class EgoEstimator:
                 body=RigidTree(root=Est(value=root_value, unc={"kind": "categorical", "p": p["root"]}, src="prior"),
                                links=[link]),
                 existence=round(track.existence, 4),
-                state_vars={**({"color": Est(value=track.color, src=src)} if track.color else {}),
+                state_vars={**({"idealInstance": Est(value={"id": track.ideal_instance, "q": track.ideal_quat,
+                                                            "size": track.size.tolist()}, t=track.last_seen, src=src)}
+                               if track.ideal_instance is not None else {}),
+                            **({"color": Est(value=track.color, src=src)} if track.color else {}),
                             **({"pulledOpen": Est(value=True, src="inferred")}
                                if track.category == "drawer" and track.id in self._pulled_open else {}),
                             **({"orientation": Est(value={

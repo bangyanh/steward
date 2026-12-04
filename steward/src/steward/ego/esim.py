@@ -762,8 +762,8 @@ class Esim:
                     best["wristPitch"] = pitch
                 if retract is not None:
                     best["retractReach"] = retract
-                if len(path) > 1:
-                    # Standing at the pre-dock pose already, there is no path to keep clear.
+                if len(path) > 1 and obstacles_nav:
+                    # A clearance measurement requires a path and an obstacle.
                     best["clearance"] = path_clearance(path, obstacles_nav)
                 if retreat is not None:
                     best["retreat"] = list(retreat)

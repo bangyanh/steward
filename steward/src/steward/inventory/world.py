@@ -1,5 +1,6 @@
 """The packaged inventory MJCF running on the Steward world clock."""
 
+import json
 from xml.etree import ElementTree
 
 import mujoco
@@ -9,7 +10,7 @@ from steward.inventory import OVERVIEW, ROBOT_ID, SCENE_PATH
 from steward.scene.extent import Obb
 from steward.scene.mjcf import EntityNames, build_mjcf
 from steward.scene.schema import Entity, Link, RigidTree, SceneState, exact, pose
-from steward.world.sim import EditError, WorldSim
+from steward.world.sim import EditError, WorldSim, color_name
 
 
 class InventoryWorld(WorldSim):
@@ -27,6 +28,15 @@ class InventoryWorld(WorldSim):
             joint = body.find("joint[@type='free']")
             if joint is not None:
                 joint.set("name", body.attrib["name"] + "::free")
+        world = room.find("worldbody")
+        fixtures = {"wall": ("/World/Static/Wall/",), "storage_rack": ("/World/Static/Rack/", "/World/Bins/", "/World/InventoryFixtures/"),
+                    "tray_stand": ("/World/Task/Pedestal/",), "tray": ("/World/Task/Tray/",)}
+        for category, prefixes in fixtures.items():
+            fixture = ElementTree.SubElement(world, "body", name=category)
+            for geom in world.findall("geom"):
+                if geom.get("name", "").startswith(prefixes):
+                    world.remove(geom)
+                    fixture.append(geom)
         room.find("worldbody").extend(robot_xml.findall("worldbody/body"))
         room.find("asset").extend(robot_xml.findall("asset/*"))
         for tag in ("actuator", "contact", "equality"):
@@ -38,22 +48,58 @@ class InventoryWorld(WorldSim):
         prepare_model = getattr(mujoco.Renderer, "prepare_model", None)
         if prepare_model is not None:
             prepare_model(self.model)
+        self._instance_ids = {}
         self.timestep = self.model.opt.timestep
         names = self.build.names[ROBOT_ID]
         bodies = [self.model.body(name).id for name in names.bodies.values()]
         self._geom_ids = {ROBOT_ID: np.flatnonzero(np.isin(self.model.geom_bodyid, bodies))}
+        stock = json.loads(SCENE_PATH.with_name("stock.json").read_text())
         for i in range(1, self.model.nbody):
             body = self.model.body(i)
-            if body.name.startswith("/World/Inventory/"):
+            if body.name in fixtures:
+                location = category = body.name
+                root = "fixed"
+                joints = []
+            elif body.name.startswith("/World/Inventory/"):
                 location = body.name.removeprefix("/World/Inventory/")
-                eid = f"w:{location}"
-                tree = RigidTree(exact("free"), [Link(body.name, location.rsplit("/", 1)[-1])])
-                self.template.entities.append(Entity(eid, "object", exact("inventory-item"),
-                                                     exact(pose(body.pos, body.quat)), tree))
-                self.build.names[eid] = EntityNames(root_joints=[body.name + "::free"],
-                                                    bodies={body.name: body.name})
-                self._geom_ids[eid] = np.flatnonzero(self.model.geom_bodyid == i)
+                category = stock.pop(location)
+                root = "free"
+                joints = [body.name + "::free"]
+            else:
+                continue
+            eid = f"w:{location}"
+            tree = RigidTree(exact(root), [Link(body.name, location.rsplit("/", 1)[-1])])
+            self.template.entities.append(Entity(eid, "object", exact(category),
+                                                 exact(pose(body.pos, body.quat)), tree))
+            self.build.names[eid] = EntityNames(root_joints=joints, bodies={body.name: body.name})
+            self._geom_ids[eid] = np.flatnonzero(self.model.geom_bodyid == i)
+        if stock:
+            raise ValueError(f"inventory catalogue contains missing bodies: {sorted(stock)}")
         return {}
+
+    def _ideal_metadata(self, ent, relative_pose, obb):
+        token = self._instance_ids.setdefault(ent.id, len(self._instance_ids) + 1)
+        return {"idealInstance": token, "pose": relative_pose, "size": obb.size}
+
+    def sensors(self, robot_id):
+        with self.lock:
+            frame = super().sensors(robot_id)
+            if "detections" in frame:
+                frame["idealInstances"] = True
+            return frame
+
+    def _appearance(self, ent, links):
+        if ent.role != "object":
+            return super()._appearance(ent, links)
+        # The imported stock has separate visible materials and invisible collision shells.
+        ids = self._geom_ids[ent.id]
+        materials = self.model.geom_matid[ids]
+        visible = ids[(materials >= 0) & (self.model.mat_rgba[materials, 3] > 0)]
+        if not len(visible):
+            return super()._appearance(ent, links)
+        largest = visible[np.argmax(self.model.geom_rbound[visible])]
+        rgba = self.model.mat_rgba[self.model.geom_matid[largest]]
+        return color_name(rgba), float(rgba[3])
 
     def entity_obb(self, entity_id: str, links: list[str] | None = None) -> Obb:
         """Bounds of the native mesh and primitive geoms in the entity root frame."""

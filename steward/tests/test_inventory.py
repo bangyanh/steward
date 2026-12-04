@@ -57,7 +57,7 @@ def test_inventory_episode_exposes_the_native_model_in_the_world_console(tmp_pat
         assert not state["paused"] and state["task"] == ""
         assert list(state["robots"]) == [inventory.ROBOT_ID]
         assert state["view"]["lookat"] == inventory.OVERVIEW["lookat"]
-        assert len(state["groundTruth"]) == 74
+        assert len(state["groundTruth"]) == 78
         assert any(box["role"] == "robot" and min(box["size"]) > 0 for box in state["groundTruth"])
         scene = call("GET", f"{url}/wca/scene")
         assert not validate_world(scene)
@@ -72,7 +72,7 @@ def test_inventory_episode_exposes_the_native_model_in_the_world_console(tmp_pat
         assert {cam["id"] for cam in host.sim.robot_cameras(inventory.ROBOT_ID)} == {"head_camera", "wide_camera"}
         assert call("GET", f"{url}/wca/status")["freezeIdle"]
         host.sim.reset()
-        assert len(host.sim.template.entities) == 74
+        assert len(host.sim.template.entities) == 78
         assert not list((tmp_path / "scenarios").glob("*.json"))
     finally:
         host.stop()
@@ -97,5 +97,35 @@ def test_inventory_drives_its_base_arms_and_grippers_independently():
         sim.command(rid, {"gripper": {"L_link6": "open"}})
         grips = sim.proprioception(rid)["grippers"]
         assert grips["L_link6"]["state"] == "open" and grips["R_link6"]["state"] == "closed"
+    finally:
+        sim.stop()
+
+
+def test_inventory_ideal_observations_reach_ego_as_local_tracks():
+    from steward.ego.estimator import EgoEstimator
+    from steward.inventory.world import InventoryWorld
+
+    scenario = inventory.scenario()
+    assert scenario["phase"] == "phase0"
+    sim = InventoryWorld(scenario["sceneState"])
+    try:
+        stock = [e for e in sim.template.entities if e.rigid.root.value == "free"]
+        assert len(stock) == 73 and len({e.category.value for e in stock}) == 10
+        frame = sim.sensors(inventory.ROBOT_ID)
+        detections = frame["detections"]
+        assert 0 < len(detections) < len(stock)
+        categories = {d["category"] for d in detections}
+        assert {"fiber", "ethernet", "carton_small_500g", "storage_rack", "tray_stand", "tray"} <= categories
+        estimator = EgoEstimator(sim.template.entity(inventory.ROBOT_ID).to_dict())
+        estimator.update(frame)
+        tracks = [e for e in estimator.to_scene().entities if e.role == "object"]
+        assert {e.category.value for e in tracks} == categories
+        assert all(e.id.startswith("e:") and np.isfinite(e.pose.value["p"]).all() for e in tracks)
+        target = next(t for t in estimator.tracks.values() if t.category == "test_leads")
+        estimator.mark_held(target.id, gripper="L_link6", at=target.pos.tolist())
+        frame["stamp"] += 0.1
+        frame["grippers"]["L_link6"].update(state="closed", holding=True)
+        estimator.update(frame)
+        assert estimator.tracks[target.id].held
     finally:
         sim.stop()

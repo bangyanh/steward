@@ -1702,11 +1702,15 @@ class WorldSim:
             det = {"category": label, "confidence": round(float(0.9 - 0.05 * rng_m / p.max_range), 3),
                    "pose": {"p": noisy_p, "q": noisy_q}, "size": size, "range": rng_m,
                    "color": "clear" if alpha < 0.5 else color, "camera": sensor["id"]}
+            det.update(self._ideal_metadata(ent, rel, obb))
             holes = self._screw_holes(ent, links)
             if holes:
                 det["screwHoles"] = holes
             dets.append(det)
         return dets
+
+    def _ideal_metadata(self, ent, relative_pose, obb) -> dict:
+        return {}
 
     @staticmethod
     def _screw_holes(ent, links: list[str] | None) -> list[dict]:

@@ -33,4 +33,4 @@ def scenario() -> dict:
             "chatExamples": {"robot": ["把升降柱抬高 5 厘米", "看看周围有什么"],
                              "world": ["列出当前库存物品", "查看仿真时钟"]},
             "name": SCENARIO_NAME, "fixedBody": BODY_LABEL, "robots": [ROBOT_ID],
-            "task": "", "view": OVERVIEW, "sceneState": SceneState(mode="world", entities=[robot]).to_dict()}
+            "task": "", "phase": "phase0", "view": OVERVIEW, "sceneState": SceneState(mode="world", entities=[robot]).to_dict()}
