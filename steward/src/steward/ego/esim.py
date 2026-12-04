@@ -1322,6 +1322,28 @@ class Esim:
             raise PredictionError(f"unknown target {params.get('target')!r}")
         if self._held(es) is not None:
             raise PredictionError("the gripper is already holding an object")
+        if "idealInstance" in target.state_vars:
+            from steward.inventory.grasp import plan_pick
+            try:
+                plan = plan_pick(self.arm, target)
+            except ValueError as exc:
+                raise PredictionError(str(exc)) from exc
+            if es.stamp - target.state_vars["idealInstance"].t > 3.:
+                raise PredictionError("look at the bag again before planning a contact pick")
+            obstacles = self._floor_obstacles(es, {target.id})
+            x, y, yaw = self._robot_xy_yaw(es)
+            dock = tuple(plan["dock"])
+            direct = np.linspace((x, y), dock, 2 + int(math.dist((x, y), dock) / .01))
+            if (abs(wrap_angle(yaw - plan["yaw"])) < .025 and
+                    all(not self._footprint_blocked(obstacles, xy, plan["yaw"]) for xy in direct)):
+                path = [(x, y), dock]
+                plan["directApproach"] = True
+            else:
+                path = self._navigation_path(es, obstacles, dock)
+            if not path:
+                raise PredictionError("no approach path to the bag")
+            plan["path"] = [list(p) for p in path]
+            return self._receipt(es, "pick", params, .15, [], plan)
         # Parts that seat onto side-mounted holes must wait until a mate lies with holes facing up.
         if not _assembly_enabled():
             mate_of = {"car_wheel": "car_body"}.get(target.category.value)

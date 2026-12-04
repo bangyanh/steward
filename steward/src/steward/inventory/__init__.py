@@ -30,7 +30,7 @@ def scenario() -> dict:
     return {"operatorGuidance": ("你在库存场景中，按操作员本轮指令工作。用自身相机、里程计和关节编码器观察。"
                                 "拿取或放置时通过 ego_state 或 ego_observe 获取感知目标，使用当前有效的回执执行动作。"
                                 "回报执行结果；目标不明确时向操作员澄清。\n"),
-            "chatExamples": {"robot": ["把升降柱抬高 5 厘米", "看看周围有什么"],
+            "chatExamples": {"robot": ["把升降柱抬高 5 厘米", "用右臂抓取货架右侧最前排的射频线袋（rf_coax），抓起后保持夹持", "看看周围有什么"],
                              "world": ["列出当前库存物品", "查看仿真时钟"]},
             "name": SCENARIO_NAME, "fixedBody": BODY_LABEL, "robots": [ROBOT_ID],
             "task": "", "phase": "phase0", "view": OVERVIEW, "sceneState": SceneState(mode="world", entities=[robot]).to_dict()}

@@ -93,7 +93,7 @@ def test_inventory_drives_its_base_arms_and_grippers_independently():
         assert feedback["joints"]["L_joint1"] == pytest.approx(0.12, abs=0.02)
         assert feedback["joints"]["R_joint1"] == pytest.approx(-0.12, abs=0.02)
         assert sim._entity_pose(rid)["p"][0] == pytest.approx(0.05, abs=0.01)
-        assert all(g["state"] == "closed" for g in feedback["grippers"].values())
+        assert all(g["state"] == "closed" and not g["holding"] for g in feedback["grippers"].values())
         sim.command(rid, {"gripper": {"L_link6": "open"}})
         grips = sim.proprioception(rid)["grippers"]
         assert grips["L_link6"]["state"] == "open" and grips["R_link6"]["state"] == "closed"
@@ -127,5 +127,68 @@ def test_inventory_ideal_observations_reach_ego_as_local_tracks():
         frame["grippers"]["L_link6"].update(state="closed", holding=True)
         estimator.update(frame)
         assert estimator.tracks[target.id].held
+    finally:
+        sim.stop()
+
+
+@pytest.mark.parametrize(("side", "category", "world_id"), [
+    ("R", "rf_coax", "w:middle_2/Item_0_0"),
+    ("L", "test_leads", "w:middle_0/Item_0_0"),
+])
+def test_visible_bag_is_supported_by_finger_contacts_after_withdrawal(side, category, world_id):
+    from dataclasses import replace
+
+    from steward.ego.bodies import prepare_body
+    from steward.ego.estimator import EgoEstimator
+    from steward.ego.piper_arm import PiperArm
+    from steward.inventory.grasp import plan_pick
+    from steward.inventory.world import InventoryWorld
+
+    rid = inventory.ROBOT_ID
+    sim = InventoryWorld(inventory.scenario()["sceneState"])
+    try:
+        sim.step(500)
+        estimator = EgoEstimator(sim.template.entity(rid).to_dict())
+        estimator.update(sim.sensors(rid))
+        bags = [e for e in estimator.to_scene().entities if e.category.value == category
+                and (e.pose.value["p"][0] > 0 if side == "R" else e.pose.value["p"][0] < -.6)]
+        assert bags
+        target = min(bags, key=lambda e: e.pose.value["p"][1])
+        setup = prepare_body(inventory.BODY_ID)
+        arm = PiperArm(setup.model, replace(setup.arm.config, arm=side))
+        plan = plan_pick(arm, target)
+        body = sim._root_body(world_id)
+        initial = sim.data.xpos[body].copy()
+
+        def move(command, seconds):
+            sim.command(rid, arm.command(command))
+            sim.step(round(seconds / sim.timestep))
+
+        move({"fingerTravel": plan["fingerTravel"]}, .5)
+        move({"base": [*plan["dock"], plan["yaw"]]}, 2.)
+        move({"columnPosition": plan["column"]}, 2.)
+        for waypoint in plan["contactWaypoints"]:
+            move({"armJoints": waypoint["joints"], "columnPosition": waypoint["column"],
+                  "jointTransitionS": waypoint["seconds"]}, waypoint["seconds"])
+            if waypoint["stage"] == "pinch":
+                sim.step(250)
+                move({"gripper": "close"}, 2.)
+        sim.step(1000)
+        start_hold = sim.data.xpos[body].copy()
+        for _ in range(130):
+            sim.step(50)
+            grip = sim.proprioception(rid)["grippers"][side + "_link6"]
+            assert grip["holding"] and grip["contactInstance"] == plan["instance"]
+            assert min(grip["contactForcesN"]) > .1 and grip["otherContactN"] < .1
+            assert np.linalg.norm(sim.data.xpos[body] - start_hold) < .02
+        delta = sim.data.xpos[body] - initial
+        assert delta[2] > .10 and delta[1] < -.15
+        assert sim.status()["robots"][rid]["holding"] == world_id
+        assert sim.model.neq == 0 and sim.robots[rid].attached is None
+        assert not sim.data.xfrc_applied.any() and not sim.data.qfrc_applied.any()
+        assert not any(warning.number for warning in sim.data.warning)
+        move({"gripper": "open"}, 1.)
+        assert not sim.proprioception(rid)["grippers"][side + "_link6"]["holding"]
+        assert sim.data.xpos[body, 2] < start_hold[2] - .05
     finally:
         sim.stop()

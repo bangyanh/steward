@@ -5720,7 +5720,9 @@ class EgoEstimator:
                 "gripperRotationAtGrasp": self.gripper_rotation(gripper, joints, odometry).tolist(),
                 "observedAt": float(track.last_seen), "recordedAt": float(self.stamp),
                 "distanceToGripperM": float(np.linalg.norm(track.pos - closed_at)),
-                "source": "ego_track_before_transport", "identityVerified": False,
+                "source": "ego_track_before_transport", "identityVerified": (
+                    track.ideal_instance is not None and track.id == requested_id
+                    and (body or {}).get("grippers", {}).get(gripper, {}).get("contactInstance") == track.ideal_instance),
                 **({"protectedObservedAgeS": track.pin_observed_age}
                    if track.pinned and track.pin_observed_age is not None else {}),
             }
@@ -5841,7 +5843,9 @@ class EgoEstimator:
                 "positionAtGrasp": track.pos.tolist(), "gripperAtGrasp": closed_at.tolist(),
                 "observedAt": float(track.last_seen), "recordedAt": float(self.stamp),
                 "distanceToGripperM": float(np.linalg.norm(track.pos - closed_at)),
-                "source": "ego_track_before_transport", "identityVerified": False,
+                "source": "ego_track_before_transport", "identityVerified": (
+                    track.ideal_instance is not None and track.id == requested_id
+                    and (body or {}).get("grippers", {}).get(gripper, {}).get("contactInstance") == track.ideal_instance),
                 **({"protectedObservedAgeS": track.pin_observed_age}
                    if track.pinned and track.pin_observed_age is not None else {}),
             }

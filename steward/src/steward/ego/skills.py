@@ -1634,6 +1634,10 @@ class SkillExecutor:
                     self._pin(plan["target"], False)
 
     def _pick_target(self, job: Job, plan: dict) -> None:
+        if "contactWaypoints" in plan:
+            from steward.inventory.grasp import execute_pick
+            execute_pick(self, job, plan)
+            return
         if _assembly_enabled():
             prepare_binding = getattr(self, '_prepare_load_binding', None)
             if prepare_binding: prepare_binding(plan)

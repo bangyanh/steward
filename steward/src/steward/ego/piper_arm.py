@@ -318,6 +318,14 @@ class PiperArm(Arm):
 
     # ----------------------------------------------------------- commanding
     def command(self, cmd: dict) -> dict:
+        if "fingerTravel" in cmd:
+            side = self.config.arm
+            travel = cmd["fingerTravel"]
+            return {"joints": {f"{side}_joint7": travel, f"{side}_joint8": -travel}, "jointTransitionS": .5}
+        if "armJoints" in cmd:
+            self.invalidate_target()
+            return {"joints": {"lift": cmd["columnPosition"], **{name: cmd["armJoints"][name] for name in self.names}},
+                    **({"jointTransitionS": cmd["jointTransitionS"]} if "jointTransitionS" in cmd else {})}
         if "columnPosition" in cmd:
             self.invalidate_target()
             return super().command(cmd)

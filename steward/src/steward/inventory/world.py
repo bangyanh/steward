@@ -10,7 +10,7 @@ from steward.inventory import OVERVIEW, ROBOT_ID, SCENE_PATH
 from steward.scene.extent import Obb
 from steward.scene.mjcf import EntityNames, build_mjcf
 from steward.scene.schema import Entity, Link, RigidTree, SceneState, exact, pose
-from steward.world.sim import EditError, WorldSim, color_name
+from steward.world.sim import EditError, WorldSim, _finger_joints, color_name
 
 
 class InventoryWorld(WorldSim):
@@ -43,12 +43,29 @@ class InventoryWorld(WorldSim):
             section = robot_xml.find(tag)
             if section is not None:
                 room.append(section)
+        names = self.build.names[ROBOT_ID]
+        # Each jaw can stall independently against a bag. The USD mimic joint
+        # otherwise transmits the primary servo's effort through an equality.
+        for side in ("L", "R"):
+            lead, follower = (f"{side}_joint{i}" for i in (7, 8))
+            second = names.joints[follower]
+            eq = room.find("equality")
+            eq.remove(eq.find(f"joint[@joint1='{second}']"))
+            actuator = room.find("actuator")
+            actuator.find(f"position[@joint='{names.joints[lead]}']").attrib.update(kp="800", forcerange="-30 30")
+            ElementTree.SubElement(actuator, "position", name=second, joint=second,
+                                   kp="800", forcerange="-30 30", ctrlrange="-0.05 0")
+            names.actuators[follower] = names.actuator_joints[follower] = second
         self.build.xml = ElementTree.tostring(room, encoding="unicode")
         self.model = self.build.compile()
         prepare_model = getattr(mujoco.Renderer, "prepare_model", None)
         if prepare_model is not None:
             prepare_model(self.model)
+        self.model.opt.cone = mujoco.mjtCone.mjCONE_ELLIPTIC
+        self.model.opt.impratio = 100
+        self._servo_ramps = {}
         self._instance_ids = {}
+        self._stock_bodies = {}
         self.timestep = self.model.opt.timestep
         names = self.build.names[ROBOT_ID]
         bodies = [self.model.body(name).id for name in names.bodies.values()]
@@ -63,6 +80,7 @@ class InventoryWorld(WorldSim):
             elif body.name.startswith("/World/Inventory/"):
                 location = body.name.removeprefix("/World/Inventory/")
                 category = stock.pop(location)
+                self._stock_bodies[i] = f"w:{location}"
                 root = "free"
                 joints = [body.name + "::free"]
             else:
@@ -81,12 +99,94 @@ class InventoryWorld(WorldSim):
         token = self._instance_ids.setdefault(ent.id, len(self._instance_ids) + 1)
         return {"idealInstance": token, "pose": relative_pose, "size": obb.size}
 
+    def _ramp(self, actuator, target, duration):
+        aid = self.model.actuator(actuator).id
+        self._servo_ramps[aid] = (self.time, duration, self.data.ctrl[aid], target)
+
+    def _set_fingers(self, rs, gripper_link, closed):
+        names = self.build.names[rs.entity_id]
+        for joint, shut, opened in _finger_joints(self.template.entity(rs.entity_id), gripper_link):
+            self._ramp(names.actuators[joint], shut if closed else opened, 1.5 if closed else .5)
+
+    def command(self, robot_id, cmd):
+        with self.lock:
+            names = self.build.names[robot_id]
+            duration = cmd.get("jointTransitionS")
+            joints = cmd.get("joints", {})
+            if duration is not None and (not np.isfinite(duration) or duration <= 0):
+                raise ValueError("jointTransitionS must be finite and positive")
+            if joints:
+                # Validate the whole set before changing any servo.
+                actuators = {names.actuators[k]: v for k, v in joints.items()}
+                for name in actuators:
+                    self._servo_ramps.pop(self.model.actuator(name).id, None)
+                if duration is not None:
+                    for name, value in actuators.items():
+                        aid = self.model.actuator(name).id
+                        if self.model.actuator_ctrllimited[aid]:
+                            value = np.clip(value, *self.model.actuator_ctrlrange[aid])
+                        self._ramp(name, value, duration)
+                    cmd = {**cmd, "joints": {}}
+            return super().command(robot_id, cmd)
+
+    def _drive_handles(self):
+        for aid, (start, duration, initial, target) in list(self._servo_ramps.items()):
+            u = min(1., (self.time - start) / duration)
+            self.data.ctrl[aid] = initial + (target - initial) * u * u * (3. - 2. * u)
+            if u >= 1.:
+                del self._servo_ramps[aid]
+
+    def _try_attach(self, rs, g, gripper_link):
+        """Closing in the inventory world only drives the two finger servos."""
+
+    def _contact_feedback(self, robot_id, frame, *, world_ids=False):
+        names = self.build.names[robot_id]
+        for lid, grip in frame["grippers"].items():
+            grip.update(holding=False, contactForcesN=[0., 0.])
+            if grip["state"] != "closed":
+                continue
+            fingers = [self.model.body(names.bodies[lid[:-1] + i]).id for i in ("7", "8")]
+            forces = {}
+            for i, contact in enumerate(self.data.contact):
+                a, b = self.model.geom_bodyid[[contact.geom1, contact.geom2]]
+                if a not in self._stock_bodies and b not in self._stock_bodies:
+                    continue
+                force = np.zeros(6)
+                mujoco.mj_contactForce(self.model, self.data, i, force)
+                for stock, other in ((a, b), (b, a)):
+                    if stock in self._stock_bodies:
+                        by_link = forces.setdefault(stock, [0., 0., 0.])
+                        by_link[fingers.index(other) if other in fingers else 2] += float(force[0])
+            pinched = [(body, values) for body, values in forces.items() if min(values[:2]) > .1]
+            if len(pinched) == 1:
+                body, (left, right, support) = pinched[0]
+                grip.update(holding=True, contactForcesN=[left, right], otherContactN=support)
+                if world_ids:
+                    grip["holdingEntity"] = self._stock_bodies[body]
+                if self.perception.mode != "rgbd":
+                    grip["contactInstance"] = self._instance_ids.get(self._stock_bodies[body])
+        return frame
+
     def sensors(self, robot_id):
         with self.lock:
             frame = super().sensors(robot_id)
             if "detections" in frame:
                 frame["idealInstances"] = True
-            return frame
+            return self._contact_feedback(robot_id, frame)
+
+    def proprioception(self, robot_id):
+        with self.lock:
+            return self._contact_feedback(robot_id, super().proprioception(robot_id))
+
+    def status(self):
+        with self.lock:
+            status = super().status()
+            for rid, robot in status["robots"].items():
+                self._contact_feedback(rid, robot, world_ids=True)
+                for grip in robot["grippers"].values():
+                    grip["holding"] = grip.pop("holdingEntity", None)
+                robot["holding"] = next((g["holding"] for g in robot["grippers"].values() if g["holding"]), None)
+            return status
 
     def _appearance(self, ent, links):
         if ent.role != "object":

@@ -18,7 +18,7 @@ Cobot 按物理夹爪分别跟踪持物。显式 `arm` 选择工作手，不会�
 
 ## 快速开始
 
-在 `steward/` 目录运行 `uv run --frozen steward up --scenario inventory`，然后打开 `http://127.0.0.1:7400/console`。无桌面的 Linux 服务端设置 `MUJOCO_GL=egl`。在操作员对话中选择「机器人 · inventory-robot」，输入「把升降柱抬高 5 厘米」。Ego Harness 用 `move_lift` 预测以米为单位的带符号位移，执行回执，再报告编码器测得的行程。「停止」可中断正在执行的动作。仓库包含 73 件可移动库存，启动时任务为空。注册的 AgileX 双 Piper 本体提供平面底盘、双臂、夹爪、编码器和两台头部 RGB-D 相机。升降柱初始位置为标定行程内的 −0.45 米。要查看原始几何和 28 个被动关节，运行 `steward view-inventory`（macOS 使用 `mjpython -m steward.cli view-inventory`）。[仓库](src/steward/inventory/scene.xml)和[被动机器人模型](src/steward/inventory/robot.xml)随 Steward 提供。
+在 `steward/` 目录运行 `uv run --frozen steward up --scenario inventory`，然后打开 `http://127.0.0.1:7400/console`。无桌面的 Linux 服务端设置 `MUJOCO_GL=egl`。在操作员对话中选择「机器人 · inventory-robot」，输入「把升降柱抬高 5 厘米」。Ego Harness 用 `move_lift` 预测以米为单位的带符号位移，执行回执，再报告编码器测得的行程。「停止」可中断正在执行的动作。库存场景默认使用 Phase 0。理想检测器按源 USD 布局中的十种资产类别报告相机可见的库存物品，Ego 将观测关联为本地轨迹。相机可见的货架、墙、托盘底座和托盘也会进入 Ego State，供停靠规划使用。在新一轮仿真中可输入「用右臂抓取货架右侧最前排的射频线袋（rf_coax），抓起后保持夹持」，或「用左臂抓起货架左侧最前排的测试线袋（test_leads），抓起后保持夹持」。Phase 0 为可见实例提供本地编号和有方向的包围盒。库存抓取技能根据直立薄袋的上缘规划抓取位姿，驱动两枚独立限力的夹指，核对双指接触的是所选实例，并监测 13 秒脱离支撑的悬持。张开夹指后袋子受重力下落。启动时加 `--freeze-idle` 可在任务结束后保留画面。使用 `--phase phase1` 可切换到 RGB-D 感知。仓库包含 73 件可移动库存，启动时任务为空。注册的 AgileX 双 Piper 本体提供平面底盘、双臂、夹爪、编码器和两台头部 RGB-D 相机。升降柱初始位置为标定行程内的 −0.45 米。要查看原始几何和 28 个被动关节，运行 `steward view-inventory`（macOS 使用 `mjpython -m steward.cli view-inventory`）。[仓库](src/steward/inventory/scene.xml)和[被动机器人模型](src/steward/inventory/robot.xml)随 Steward 提供。
 
 使用 ChatGPT 订阅对话时，先运行 `bash scripts/setup-dsh-profiles.sh` 初始化 Steward 配置。将 [ChatGPT 配置](config/chatgpt.patch.yml)合并到 `var/dsh/robot-1/profiles/ego/cordis.patch.yml`，在使用同一 `DSH_HOME` 的 DSH Web 配置中为 `openai-codex` 选择「Sign in with ChatGPT」并授权。Ego 的无界面进程从该目录读取和刷新授权。要让 World 对话也使用这份订阅，将配置合并到 `world-task`，并将其中的 `credentials.config.path` 设为 Ego 目录下 `.credentials.yaml` 的绝对路径。
 
@@ -126,7 +126,7 @@ Piper 的 TCP 反馈来自实测编码器，包含横向偏移和伺服滞后，
 
 Phase 0 从盒沿抓取可倾倒容器；空心中心不能与盒内拼图竞争抓取候选。倒料规划根据容器相对工具的姿态，检查其偏离世界竖直方向的倾角是否达到 `planning.pour_roll_min`，不能仅检查腕部滚转角。Piper 默认请求腕部滚转 2.3 弧度：以 1.05 弧度工具俯仰抓住竖直容器时，容器倾角约为 1.83 弧度；腕部滚转 1.9 弧度时则只有约 1.57 弧度。每条候选轨迹仍须通过连续可达性检查。回执提供 `containerTilt`，物理任务测试仍要求内容物实际离开盒子并落到桌面。
 
-适配器保留 USD 网格、惯量和手指联动，添加抓取点，并将移动底盘映射为轮子关节固定的平面位置控制。两个仿真 RGB-D 视角安装在 `top_camera_link` 上并随升降运动，其标定不来自 USD。编辑此配置不会改变 `cobot-magic` 或其旧控制器。两种本体都使用共享 Ego Runtime；Phase 0 使用理想附着，不依赖夹爪接触抓取。该配置支持仿真任务，不提供真机控制或经过验证的轮式动力学。其增益和任务容差是仿真参数，不保证抓放成功。
+适配器保留 USD 网格、惯量和手指联动，添加抓取点，并将移动底盘映射为轮子关节固定的平面位置控制。两个仿真 RGB-D 视角安装在 `top_camera_link` 上并随升降运动，其标定不来自 USD。编辑此配置不会改变 `cobot-magic` 或其旧控制器。两种本体都使用共享 Ego Runtime。库存世界使用物理夹指接触，其他 Phase 0 世界使用理想附着。该配置支持仿真任务，不提供真机控制或经过验证的轮式动力学。其增益和任务容差是仿真参数，不保证抓放成功。
 
 运行装配位于 [`ego/agilex.py`](src/steward/ego/agilex.py)；`prepare_body` 从同一份配置快照生成模型、控制器和策略。两种 Piper 本体共享 [`piper_arm.py`](src/steward/ego/piper_arm.py)、[`piper_ik.py`](src/steward/ego/piper_ik.py)、ESim 和 SkillExecutor。可注入的 [`MotionPolicy`](src/steward/ego/motion_policy.py) 负责停靠后的机械臂准备、接近、把手接近、搬运抬升前的撤离、放置和释放把手后的退离、撤臂及失败恢复；执行器负责技能顺序、计时、取消和任务结果。接近把手时的下降失败会先记入当前任务日志，再尝试恢复。IK 自碰撞连杆分组可通过 [`SelfCollisionPolicy`](src/steward/ego/collision_policy.py) 注入；USD 装配从自身模型选择障碍连杆。原有 `cobot_arm` 与 `ik.CobotIK` 导入路径仍可用。机器人端口通过 `GET /identity` 提供本体身份，CLI 在启动 Ego 前核对。旧 `CobotEgoRuntime`、`CobotSkills` 和 Cobot 脚本任务只接受 `cobot-magic`；导入模型应使用 `steward up --body agilex-usd`。
 
