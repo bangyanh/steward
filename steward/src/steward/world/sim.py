@@ -285,6 +285,9 @@ if _assembly_enabled():
 
 
 class WorldSim:
+    # World and evidence views can render independent copies of MuJoCo state.
+    renders_live_state = False
+
     if _assembly_enabled():
         def __init__(self, scene: dict, *, timestep: float = 0.002, speed: float = 1.0, seed: int = 0,
                      perception: PerceptionConfig | None = None, grasp: GraspConfig | None = None,

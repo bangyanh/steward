@@ -1,0 +1,102 @@
+"""Opt-in runtime coverage of Steward's Isaac Sim inventory backend."""
+
+import io
+import json
+import math
+import os
+from hashlib import sha256
+from urllib.request import urlopen
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from steward.inventory import ROBOT_ID
+from steward.inventory.isaac_process import SCENE
+from steward.net import call
+from steward.world.server import StewardHost
+
+
+def test_inventory_usd_has_the_reference_root_layer():
+    assert sha256(SCENE.read_bytes()).hexdigest() == "0f98597aeaef6b0fedef6928cb9fe0cbe7db99dd0033b78397e6e31508034235"
+
+
+@pytest.mark.skipif(not os.environ.get("STEWARD_ISAAC_PYTHON"), reason="requires an Isaac Sim 5.1 environment")
+def test_inventory_uses_physx_and_rtx_through_steward(tmp_path):
+    host = StewardHost(tmp_path, scenario="inventory", speed=math.inf, freeze_idle=True,
+                       isaac_python=os.environ["STEWARD_ISAAC_PYTHON"], run_dir=tmp_path).start()
+    try:
+        world = host.wca.url
+        robot = host.robot_servers[ROBOT_ID].url
+        status = call("GET", world + "/wca/status")
+        assert status["simulator"] == "isaac-sim"
+        assert len(status["entities"]) == 74
+        start = call("GET", world + "/wca/scene")
+        proprioception = call("GET", robot + "/sensors/proprioception")
+        assert proprioception["joints"]["lift"] == pytest.approx(-0.45, abs=0.002)
+        call("POST", robot + "/command", {"base": [0.05, -1.05, math.pi / 2],
+                                         "joints": {"lift": -0.4, "L_joint1": 0.12, "R_joint1": -0.12},
+                                         "gripper": {"L_link6": "close"}})
+        call("POST", robot + "/clock/wait", {"until": 2, "hold": "test"})
+        after = call("GET", world + "/wca/scene")
+        updated = call("GET", robot + "/sensors/proprioception")
+        assert updated["joints"]["lift"] == pytest.approx(-0.4, abs=0.005)
+        assert updated["joints"]["L_joint1"] == pytest.approx(0.12, abs=0.02)
+        assert updated["joints"]["R_joint1"] == pytest.approx(-0.12, abs=0.02)
+        assert updated["grippers"]["L_link6"]["state"] == "closed"
+        assert updated["grippers"]["R_link6"]["state"] == "open"
+        assert after["entities"][0]["pose"]["value"]["p"][0] == pytest.approx(0.05, abs=0.01)
+        initial_xyz = np.array([e["pose"]["value"]["p"] for e in start["entities"][1:]])
+        settled_xyz = np.array([e["pose"]["value"]["p"] for e in after["entities"][1:]])
+        drift = np.linalg.norm(settled_xyz - initial_xyz, axis=1)
+        assert 0.0001 < drift.max() < 0.02
+
+        with urlopen(world + "/wca/render?width=640&height=480", timeout=30) as response:
+            rgb = np.array(Image.open(io.BytesIO(response.read())))
+        assert rgb.shape == (480, 640, 3)
+        assert rgb.std() > 10
+        for camera, shape in (("head_camera", (240, 320)), ("wide_camera", (360, 480))):
+            with urlopen(robot + f"/sensors/rgbd?camera={camera}", timeout=30) as response:
+                data = io.BytesIO(response.read())
+            with np.load(data) as image:
+                assert image["rgb"].shape == (*shape, 3)
+                assert image["depth"].shape == shape
+                assert image["depth"].max() > 0
+                assert json.loads(image["header"].item())["stamp"] == 2.0
+
+        evidence = call("GET", robot + "/sensors/cameras", timeout=30)
+        assert all(evidence["views"][c]["image"].startswith("data:image/jpeg;") for c in ("head_camera", "wide_camera"))
+        call("POST", robot + "/clock/release", {"hold": "test"})
+        recording = call("POST", robot + "/sensors/rgb/record/start", {"fps": 2, "max_frames": 2, "request_key": "isaac-test"})
+        recording_id = recording["recording_id"]
+        call("POST", robot + "/clock/wait", {"seconds": 0.5})
+        call("POST", robot + "/sensors/rgb/record/stop", {"recording_id": recording_id})
+        result = call("GET", robot + f"/sensors/rgb/record/result?recording_id={recording_id}")
+        assert [frame["stamp"] for frame in result["frames"]] == [2.0, 2.5]
+
+        host.sim.reset()
+        reset = call("GET", robot + "/sensors/proprioception")
+        assert reset["stamp"] == 0
+        assert reset["episode"] != proprioception["episode"]
+        assert reset["joints"]["lift"] == pytest.approx(-0.45, abs=0.002)
+
+        # Put one stock item between the fingers without requiring a navigation or IK policy.
+        sim = host.sim
+        item, path = next(iter(sim._item_paths.items()))
+        with sim.lock:
+            grip = sim.grasp_point(ROBOT_ID, "L_link6")["p"]
+            center, _ = sim._bounds[item]
+            p = np.subtract(grip, center).tolist()
+            sim._sync(sim.engine.call("step", 1, {}, {path: {"p": p, "q": [1, 0, 0, 0]}}))
+        call("POST", robot + "/command", {"gripper": {"L_link6": "close"}})
+        assert call("GET", robot + "/sensors/proprioception")["grippers"]["L_link6"]["holding"]
+        call("POST", robot + "/command", {"joints": {"lift": -0.4}})
+        call("POST", robot + "/clock/wait", {"until": 0.5, "hold": "grasp"})
+        held_z = sim._entity_pose(item)["p"][2]
+        assert held_z > p[2] + 0.03
+        call("POST", robot + "/command", {"gripper": {"L_link6": "open"}})
+        call("POST", robot + "/clock/wait", {"until": 1, "hold": "grasp"})
+        assert not call("GET", robot + "/sensors/proprioception")["grippers"]["L_link6"]["holding"]
+        assert sim._entity_pose(item)["p"][2] < held_z - 0.1
+    finally:
+        host.stop()

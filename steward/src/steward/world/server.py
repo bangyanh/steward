@@ -87,7 +87,7 @@ class StewardHost:
                  chat: ChatConfig | None = None, phase: str | None = None, fallback_phase: str = DEFAULT_PHASE,
                  bind_wait_s: float = 0.0, pause_on_perception_fault: bool = False, freeze_idle: bool = False,
                  appearance: str = "flat", misnames: dict[str, str] | None = None, body: str | None = None,
-                 dispatch_task: bool = False, odom_drift: bool = False):
+                 dispatch_task: bool = False, odom_drift: bool = False, isaac_python: str | None = None):
         # ``phase`` pins the level for every episode; None: each scenario's declared level, or
         # ``fallback_phase`` for a scenario that declares none.
         phase_modules(phase or fallback_phase)
@@ -110,6 +110,7 @@ class StewardHost:
         self.speed = speed
         self.freeze_idle = freeze_idle
         self.odom_drift = odom_drift
+        self.isaac_python = isaac_python
         self.appearance = appearance
         self.seed = seed
         self.run_dir = run_dir
@@ -153,6 +154,8 @@ class StewardHost:
             if self.body and self.body != BODY_ID:
                 raise HttpError(409, "inventory uses its packaged dual-Piper body")
             return inventory_scenario()
+        if self.isaac_python is not None:
+            raise HttpError(409, "Isaac Sim supports the packaged inventory scenario")
         self.authoring.ensure_scenario(name)
         scenario = self.authoring.load_scenario(name)
         if self.body is None or set(scenario_embodiments(scenario)[r]["id"] for r in scenario["robots"]) == {self.body}:
@@ -172,6 +175,7 @@ class StewardHost:
         self.sensor_cameras.recordings.interrupt("Scene changed; start a new RGB recording")
         if self.sim is not None:
             self.sim.stop()
+            self.sim = None
         perception = PerceptionConfig(mode=phase_modules(self.phase)["perception"],
                                       masks=phase_modules(self.phase).get("masks", True),
                                       misnames=self._misnames_at(self.phase))
@@ -180,7 +184,15 @@ class StewardHost:
         if name == SCENARIO_NAME and scenario.get("fixedBody"):
             from steward.inventory.world import InventoryWorld
 
-            self.sim = InventoryWorld(scenario["sceneState"], **options)
+            if self.isaac_python is None:
+                self.sim = InventoryWorld(scenario["sceneState"], **options)
+            else:
+                from steward.inventory.isaac_world import IsaacInventoryWorld
+
+                log = self.run_dir / "isaac-sim.log" if self.run_dir else None
+                self.sim = IsaacInventoryWorld(scenario["sceneState"], python=self.isaac_python,
+                                               log_path=log, **options)
+                scenario["view"] = self.sim.overview_view
             scenario["sceneState"] = self.sim.template.to_dict()
         else:
             self.sim = WorldSim(scenario["sceneState"], **options)

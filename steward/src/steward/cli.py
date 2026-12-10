@@ -73,6 +73,10 @@ def _wait_forever(stoppers: list, pump=None) -> None:
 
 
 def cmd_view_inventory(args) -> int:
+    if getattr(args, "simulator", None) == "isaac-sim":
+        from steward.inventory.isaac_process import view
+
+        return view(args.isaac_python)
     from steward.inventory.viewer import view
 
     view()
@@ -141,6 +145,7 @@ def cmd_build_screw_board(args) -> int:
 def _host(args, run_dir: Path, start: bool = True):
     from steward.world.server import StewardHost
 
+    isaac_python = args.isaac_python if getattr(args, "simulator", None) == "isaac-sim" else None
     _require_free({"console (world)": getattr(args, "wca_port", 0),
                    "robot": getattr(args, "robot_port", 0), "ego api": getattr(args, "api_port", 0)})
     # ``"*"`` is the port the scenario's first robot gets, whatever its id: which body a scenario
@@ -153,6 +158,7 @@ def _host(args, run_dir: Path, start: bool = True):
                        freeze_idle=args.freeze_idle, body=getattr(args, "body", None),
                        dispatch_task=getattr(args, "dispatch_task", False),
                        odom_drift=getattr(args, "odom_drift", False),
+                       isaac_python=isaac_python,
                        misnames=load_misnames(args.misnames_config) if getattr(args, "misnames_config", "") else None)
     return host.start() if start else host
 
@@ -1040,7 +1046,16 @@ def main(argv: list[str] | None = None) -> int:
     usd.add_argument("--inertia-from-bounds", action="store_true", help="estimate missing inertias from uniform link bounding boxes")
     usd.add_argument("--drive-frequency", type=float, help="replace source gains with critically damped position drives at this frequency (Hz)")
     usd.set_defaults(fn=cmd_import_usd)
-    sub.add_parser("view-inventory", help="open the inventory scene in the MuJoCo viewer").set_defaults(fn=cmd_view_inventory)
+
+    def simulator_options(command):
+        command.add_argument("--simulator", choices=("mujoco", "isaac-sim"), default="mujoco",
+                             help="physics and rendering engine (Isaac Sim supports inventory)")
+        command.add_argument("--isaac-python", default=os.environ.get("STEWARD_ISAAC_PYTHON"),
+                             help="Python executable in an Isaac Sim 5.1 environment")
+
+    viewer = sub.add_parser("view-inventory", help="open the inventory scene in the simulator viewer")
+    simulator_options(viewer)
+    viewer.set_defaults(fn=cmd_view_inventory)
     sub.add_parser("build-kitchen").set_defaults(fn=cmd_build_kitchen)
     sub.add_parser("build-toy-assembly").set_defaults(fn=cmd_build_toy_assembly)
     sub.add_parser("build-screw-board").set_defaults(fn=cmd_build_screw_board)
@@ -1052,6 +1067,8 @@ def main(argv: list[str] | None = None) -> int:
     for name, fn in (("world", cmd_world), ("up", cmd_up), ("demo", cmd_demo), ("shuttle", cmd_shuttle),
                      ("chores", cmd_chores), ("cobot", cmd_cobot)):
         p = sub.add_parser(name)
+        if name in ("up", "world"):
+            simulator_options(p)
         # A cobot run picks its scenario from its task, so it has no fixed default here.
         p.add_argument("--scenario", default=None if name == "cobot" else defaults.get(name, "phase0-chores"))
         in_process = name in ("demo", "shuttle", "chores", "cobot")
@@ -1163,12 +1180,22 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--no-check", action="store_true", help="only list the services, without contacting them")
     p.set_defaults(fn=cmd_services)
     args = parser.parse_args(argv)
+    if getattr(args, "simulator", None) == "isaac-sim":
+        if not args.isaac_python:
+            parser.error("--simulator isaac-sim requires --isaac-python or STEWARD_ISAAC_PYTHON")
+        if args.cmd != "view-inventory" and args.scenario != "inventory":
+            parser.error("--simulator isaac-sim requires --scenario inventory")
     if getattr(args, "localization_experiment", False):
         args.odom_drift = args.apply_localization = True
     if getattr(args, "apply_localization", False) and args.localization_config is None:
         args.localization_config = str(LOCALIZATION_CONFIG)
+    from steward.inventory.isaac_process import IsaacError
+
     try:
         return args.fn(args)
+    except IsaacError as exc:
+        print(f"steward: {exc}", file=sys.stderr)
+        return 1
     except OSError as exc:
         from steward.net import address_in_use
 
