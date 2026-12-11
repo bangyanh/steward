@@ -404,6 +404,7 @@ class HarnessChat:
         self._entries: list[_Entry] = []
         self._next_id = 1
         self.agents: dict[str, _Agent] = {}
+        self.robot_reason: str | None = None
         self._seen_alerts: set[int] = set()
         if config is None:
             return
@@ -421,7 +422,7 @@ class HarnessChat:
             before_turn=lambda: self._robot_control("acquire"),
             after_turn=lambda: self._robot_control("release"),
             on_failure=lambda message: self._robot_alert(message),
-            extra_reason=lambda: None if config.ego_api else "the robot's Ego API is not known to this host")
+            extra_reason=lambda: self.robot_reason or (None if config.ego_api else "机器人尚未连接 Ego Runtime"))
 
     def set_robot_embodiment(self, embodiment_id: str | None, guidance: str | None = None) -> None:
         """Refresh the robot agent's first-turn brief for the body now in the scene.

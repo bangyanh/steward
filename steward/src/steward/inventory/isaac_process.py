@@ -15,6 +15,21 @@ class IsaacError(RuntimeError):
     """The Isaac Sim worker failed and its episode can no longer advance."""
 
 
+class IsaacGpuMemoryError(IsaacError):
+    """Kit could not allocate GPU memory. Reload the episode after freeing VRAM."""
+
+
+def _gpu_memory_exhausted(log_path, start):
+    """Check recent Kit output from this worker, excluding previous launches in the same log."""
+    try:
+        with log_path.open("rb") as log:
+            end = log.seek(0, os.SEEK_END)
+            log.seek(max(start, end - 512 * 1024))
+            return b"Out of GPU memory allocating resource" in log.read()
+    except OSError:
+        return False  # Missing diagnostics must not hide the original worker failure.
+
+
 class IsaacProcess:
     """Serialize physics and render requests through a dedicated, host-owned Kit process."""
 
@@ -24,6 +39,7 @@ class IsaacProcess:
         if not SCENE.is_file():
             raise IsaacError(f"Inventory USD stage is missing: {SCENE}")
         self.log_path = log_path
+        self._log_start = 0
         self.process = None
         env = dict(os.environ)
         if env.get("OMNI_KIT_ACCEPT_EULA", "").upper() != "YES":
@@ -39,6 +55,7 @@ class IsaacProcess:
                 if log_path:
                     log_path.parent.mkdir(parents=True, exist_ok=True)
                     log = log_path.open("ab")
+                    self._log_start = log.tell()
                 self.process = subprocess.Popen(
                     [python, "-u", str(program), str(child.fileno()), str(SCENE), str(TIMESTEP)],
                     env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT if log else None,
@@ -58,6 +75,9 @@ class IsaacProcess:
     def _failure(self, method, detail):
         self.close()
         log = f" See {self.log_path}." if self.log_path else ""
+        if self.log_path and _gpu_memory_exhausted(self.log_path, self._log_start):
+            return IsaacGpuMemoryError(f"Isaac Sim {method} failed: GPU memory exhausted. "
+                                       f"Free GPU memory and reload the inventory episode.{log}")
         return IsaacError(f"Isaac Sim {method} failed: {detail}.{log}")
 
     def _receive(self, method, timeout):

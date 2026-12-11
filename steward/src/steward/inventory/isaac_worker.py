@@ -40,9 +40,19 @@ class Stage:
         if not self.items:
             raise RuntimeError("Inventory stage has no dynamic items")
         cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_, UsdGeom.Tokens.render])
+        rack_path = "/World/Static/Rack"
+        fixture_prims = [self.stage.GetPrimAtPath(rack_path), *self.stage.GetPrimAtPath("/World/Bins").GetChildren()]
+        self.fixtures = {}
+        for prim in fixture_prims:
+            path = str(prim.GetPath())
+            box = cache.ComputeWorldBound(prim).ComputeAlignedRange()
+            self.fixtures[path] = (list(box.GetMidpoint()), list(box.GetSize()))
         self.bounds = {}
+        self.catalog = {}
         for path in self.items:
-            box = cache.ComputeUntransformedBound(self.stage.GetPrimAtPath(path)).ComputeAlignedRange()
+            prim = self.stage.GetPrimAtPath(path)
+            self.catalog[path] = prim.GetCustomDataByKey("inventory:id"), prim.GetCustomDataByKey("inventory:kind")
+            box = cache.ComputeUntransformedBound(prim).ComputeAlignedRange()
             self.bounds[path] = (list(box.GetMidpoint()), list(box.GetSize()))
         transforms = UsdGeom.XformCache(Usd.TimeCode.Default())
         initial = [transforms.GetLocalToWorldTransform(self.stage.GetPrimAtPath(path)) for path in self.items]
@@ -69,7 +79,8 @@ class Stage:
         self.held = set()
 
     def describe(self):
-        return {"items": self.items, "joints": self.robot.dof_names, "bounds": self.bounds}
+        return {"items": self.items, "joints": self.robot.dof_names, "bounds": self.bounds,
+                "fixtures": self.fixtures, "catalog": self.catalog}
 
     def state(self):
         positions, orientations = self.rigids.get_world_poses(indices=self.indices)

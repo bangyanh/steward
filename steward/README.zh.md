@@ -26,7 +26,9 @@ Cobot 按物理夹爪分别跟踪持物。显式 `arm` 选择工作手，不会�
 uv run --frozen steward up --scenario inventory --simulator isaac-sim --isaac-python /path/to/isaac-env/bin/python
 ```
 
-打开启动时输出的控制台地址。该后端直接加载 `real2sim_lab` 的[原始库存 USD 场景](assets/inventory/scene_inventory.usda)，包含子层、机器人、贴图和 73 件动态物品。控制台、机器人 API 和 Ego API 沿用现有控制、编码器和 RGB-D 接口，由 RTX 渲染和 PhysX 提供数据。Kit 在独立的 Python 进程中运行，输出写入本次运行目录的 `isaac-sim.log`。目前 Isaac Sim 选项支持随仓库提供的库存场景。
+打开启动时输出的控制台地址。该后端直接加载 `real2sim_lab` 的[原始库存 USD 场景](assets/inventory/scene_inventory.usda)，包含子层、机器人、贴图和 73 件动态物品。控制台、机器人 API 和 Ego API 沿用现有控制、编码器和 RGB-D 接口，由 RTX 渲染和 PhysX 提供数据。Kit 在独立的 Python 进程中运行，输出写入本次运行目录的 `isaac-sim.log`。目前 Isaac Sim 选项支持随仓库提供的库存场景。如果 Kit 报告显存不足，先释放显存，再重新加载库存场景或重启 Steward。
+
+选择「Phase 0 · 理想感知」或传入 `--phase phase0`。机器人会在相机坐标系中收到可见货架、料箱和按 USD 目录区分的库存类别，遮挡的物品可能不出现在检测结果中。机器人 Ego Runtime 退出时，可以重置或重新加载场景以启动新进程。
 
 使用 ChatGPT 订阅对话时，先运行 `bash scripts/setup-dsh-profiles.sh` 初始化 Steward 配置。将 [ChatGPT 配置](config/chatgpt.patch.yml)合并到 `var/dsh/robot-1/profiles/ego/cordis.patch.yml`，在使用同一 `DSH_HOME` 的 DSH Web 配置中为 `openai-codex` 选择「Sign in with ChatGPT」并授权。Ego 的无界面进程从该目录读取和刷新授权。要让 World 对话也使用这份订阅，将配置合并到 `world-task`，并将其中的 `credentials.config.path` 设为 Ego 目录下 `.credentials.yaml` 的绝对路径。
 

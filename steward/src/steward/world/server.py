@@ -315,7 +315,9 @@ class StewardHost:
 
     def detach_ego_api(self, robot: str) -> None:
         """Stop relaying ``robot``'s Ego-State view (its Ego Runtime is gone or being replaced)."""
-        self.ego_apis.pop(robot, None)
+        url = self.ego_apis.pop(robot, None)
+        if self.chat.config is not None and self.chat.config.ego_api == url:
+            self.chat.config.ego_api = None
 
     def dispatch_scenario_task(self) -> None:
         """With :attr:`dispatch_task` on, start the robot's Ego Harness on the loaded scenario's task

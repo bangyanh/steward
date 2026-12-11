@@ -316,6 +316,10 @@ def _exit_with_parent(parent_pid: int) -> None:
     threading.Thread(target=watch, name="parent-watch", daemon=True).start()
 
 
+class EgoStartupError(RuntimeError):
+    """An Ego Runtime exited before publishing its API endpoint."""
+
+
 class _EgoProcess:
     """One robot's Ego Runtime, Ego API and Ego-State view in a process of its own, as on a robot:
     nothing of it shares memory or OpenGL contexts with the world. Which runtime to run is the
@@ -343,18 +347,19 @@ class _EgoProcess:
                 cmd += ["--localization-config", args.localization_config]
             if getattr(args, "apply_localization", False):
                 cmd += ["--apply-localization"]
-        # The child writes its piped stdout in the locale encoding (GBK on Chinese Windows) unless told
-        # otherwise; the reader decodes UTF-8, so a locale decode error cannot kill it and backpressure the child.
+        env = os.environ | {"PYTHONIOENCODING": "utf-8"}
+        if getattr(args, "simulator", None) == "isaac-sim" and not env.get("DISPLAY") and not env.get("WAYLAND_DISPLAY"):
+            # The Ego-State view still uses MuJoCo to render the robot's own scene.
+            env.setdefault("MUJOCO_GL", "egl")
         self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True, encoding="utf-8",
-                                     errors="replace", env=os.environ | {"PYTHONIOENCODING": "utf-8"},
+                                     errors="replace", env=env,
                                      start_new_session=True)
         first = self.proc.stdout.readline()
         if not first:
-            raise SystemExit(f"the Ego Runtime process for {robot_url} ({body['ego']}) exited with status "
+            raise EgoStartupError(f"the Ego Runtime process for {robot_url} ({body['ego']}) exited with status "
                              f"{self.proc.wait()} before starting")
         self.url = json.loads(first)["egoApi"]
         self._stopping = False
-        self._reported = False
         threading.Thread(target=self._relay, name="ego-output", daemon=True).start()
 
     def _relay(self) -> None:
@@ -362,12 +367,9 @@ class _EgoProcess:
             sys.stdout.write(line)
             sys.stdout.flush()
 
-    def check(self) -> None:
-        """Report once on stderr when the Ego Runtime process ended without being stopped."""
-        if not self._stopping and not self._reported and self.proc.poll() is not None:
-            self._reported = True
-            print(f"steward up: the Ego Runtime process exited with status {self.proc.returncode}; "
-                  "the robot no longer perceives or acts", file=sys.stderr, flush=True)
+    def exit_status(self) -> int | None:
+        """Return the child's exit status if it ended outside its owner's shutdown."""
+        return None if self._stopping else self.proc.poll()
 
     def stop(self) -> None:
         self._stopping = True
@@ -471,11 +473,21 @@ class EgoSupervisor:
     def primary_url(self) -> str | None:
         return next((proc.url for proc in self.procs.values()), None)
 
-    def check(self) -> None:
+    def check(self, host) -> None:
+        """Detach failed APIs. Reloading or resetting the episode starts a fresh runtime."""
         with self._lock:
-            procs = list(self.procs.values())
-        for proc in procs:
-            proc.check()
+            for rid, proc in tuple(self.procs.items()):
+                status = proc.exit_status()
+                if status is None:
+                    continue
+                was_chat_target = host.chat.config is not None and host.chat.config.ego_api == proc.url
+                del self.procs[rid]
+                host.detach_ego_api(rid)
+                message = f"{rid.removeprefix('w:')} 的 Ego Runtime 已退出（状态 {status}）。请重置或重新加载场景。"
+                if was_chat_target:
+                    host.chat.robot_reason = message
+                    host.chat.post_error("robot", message)
+                print(f"steward: {message}", file=sys.stderr, flush=True)
 
     def stop(self) -> None:
         with self._lock:
@@ -494,7 +506,7 @@ def cmd_up(args) -> int:
 
     def pump(timeout: float) -> None:
         host.pump(timeout)
-        egos.check()
+        egos.check(host)
 
     try:
         egos.reconcile(host)
@@ -675,7 +687,7 @@ def _cobot_harness(args) -> int:
 
     def pump(timeout: float) -> None:
         host.pump(timeout)
-        egos.check()
+        egos.check(host)
 
     _wait_forever([egos.stop, host.stop], pump)
     return 0

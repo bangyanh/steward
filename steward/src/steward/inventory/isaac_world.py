@@ -14,6 +14,8 @@ from steward.inventory.isaac_worker import ITEM_PREFIX, OVERVIEW_EYE, OVERVIEW_T
 from steward.inventory.world import InventoryWorld
 from steward.math3d import matrix_from_quat, pose_compose
 from steward.scene.extent import Obb
+from steward.scene.mjcf import EntityNames
+from steward.scene.schema import Entity, Link, RigidTree, exact, pose
 from steward.world.sim import _npz
 
 _LOG = logging.getLogger(__name__)
@@ -40,16 +42,57 @@ class IsaacInventoryWorld(InventoryWorld):
             self.engine.close()
             raise
 
+    def _group_fixtures(self, worldbody):
+        from xml.etree import ElementTree
+
+        # MJCF static transforms are in world coordinates. Identity bodies only group ray hits.
+        for path in self.engine.description["fixtures"]:
+            geoms = [geom for geom in worldbody.findall("geom")
+                     if geom.get("name", "").startswith(path + "/")]
+            if not geoms:
+                raise IsaacError(f"Inventory fixture has no visibility geometry: {path}")
+            body = ElementTree.SubElement(worldbody, "body", name=path)
+            for geom in geoms:
+                worldbody.remove(geom)
+                body.append(geom)
+
     def _compile_scene(self, scene):
         slots = super()._compile_scene(scene)
         self.timestep = TIMESTEP
+        self._fixture_bounds = {}
+        self._inventory_appearance = {}
+        for path, (center, size) in self.engine.description["fixtures"].items():
+            is_rack = path == "/World/Static/Rack"
+            category = "storage-rack" if is_rack else "storage-bin"
+            eid = "w:rack" if is_rack else "w:bin/" + path.rsplit("/", 1)[-1]
+            self._fixture_bounds[eid] = Obb(center, [1.0, 0.0, 0.0, 0.0], size)
+            self._inventory_appearance[eid] = "gray" if is_rack else "green", 1.0
+            link = Link(path, category)
+            self.template.entities.append(Entity(eid, "object", exact(category),
+                                                 exact(pose(center)), RigidTree(exact("fixed"), [link])))
+            self.build.names[eid] = EntityNames(bodies={path: path})
+        for path, (asset, kind) in self.engine.description["catalog"].items():
+            if not isinstance(asset, str) or not asset or kind not in ("cable_bag", "carton"):
+                raise IsaacError(f"Inventory item has no known catalog label: {path}")
+            eid = "w:" + path.removeprefix(ITEM_PREFIX)
+            category = asset.replace("_", "-")
+            if kind == "cable_bag":
+                category += "-cable-bag"
+            self.template.entity(eid).category = exact(category)
+            self._inventory_appearance[eid] = ("brown" if kind == "carton" else "clear", 1.0)
         return slots
+
+    def _appearance(self, ent, links):
+        # Cable bags have transparent film but their contents are still visible to the ideal detector.
+        if ent.id in self._inventory_appearance:
+            return self._inventory_appearance[ent.id]
+        return super()._appearance(ent, links)
 
     def _load(self, scene):
         super()._load(scene)
         description = self.engine.description
         self._item_paths = {entity.id: self.build.names[entity.id].root_joints[0].removesuffix("::free")
-                            for entity in self.template.entities if entity.id != ROBOT_ID}
+                            for entity in self.template.entities if entity.rigid.root.value == "free"}
         items = description["items"]
         if set(self._item_paths.values()) != set(items):
             raise IsaacError("Inventory USD and Steward must describe the same item identifiers")
@@ -181,6 +224,8 @@ class IsaacInventoryWorld(InventoryWorld):
         return pose_compose(self._link_poses["camera"], sensor["mount"]), sensor
 
     def entity_obb(self, entity_id, links=None):
+        if entity_id in self._fixture_bounds:
+            return self._fixture_bounds[entity_id]
         if entity_id not in self._bounds:
             return super().entity_obb(entity_id, links)
         with self.lock:

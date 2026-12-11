@@ -4,6 +4,7 @@ import io
 import json
 import math
 import os
+from collections import Counter
 from hashlib import sha256
 from urllib.request import urlopen
 
@@ -12,13 +13,26 @@ import pytest
 from PIL import Image
 
 from steward.inventory import ROBOT_ID
-from steward.inventory.isaac_process import SCENE
+from steward.inventory.isaac_process import SCENE, _gpu_memory_exhausted
 from steward.net import call
 from steward.world.server import StewardHost
 
 
 def test_inventory_usd_has_the_reference_root_layer():
     assert sha256(SCENE.read_bytes()).hexdigest() == "0f98597aeaef6b0fedef6928cb9fe0cbe7db99dd0033b78397e6e31508034235"
+
+
+def test_gpu_memory_diagnosis_excludes_previous_workers(tmp_path):
+    log = tmp_path / "isaac-sim.log"
+    allocation_error = b"[Error] [carb.graphics-vulkan.plugin] Out of GPU memory allocating resource"
+    log.write_bytes(allocation_error + b"\n")
+    current_worker = log.stat().st_size
+    with log.open("ab") as output:
+        output.write(b"Simulation App Startup Complete\n")
+    assert not _gpu_memory_exhausted(log, current_worker)
+    with log.open("ab") as output:
+        output.write(allocation_error)
+    assert _gpu_memory_exhausted(log, current_worker)
 
 
 @pytest.mark.skipif(not os.environ.get("STEWARD_ISAAC_PYTHON"), reason="requires an Isaac Sim 5.1 environment")
@@ -30,8 +44,18 @@ def test_inventory_uses_physx_and_rtx_through_steward(tmp_path):
         robot = host.robot_servers[ROBOT_ID].url
         status = call("GET", world + "/wca/status")
         assert status["simulator"] == "isaac-sim"
-        assert len(status["entities"]) == 74
+        assert len(status["entities"]) == 84
         start = call("GET", world + "/wca/scene")
+        from steward.scene.validate import validate_world
+        assert not validate_world(start)
+        detections = call("GET", robot + "/sensors")["detections"]
+        categories = Counter(detection["category"] for detection in detections)
+        assert categories["storage-rack"] == 1
+        assert categories["storage-bin"] > 0
+        assert categories["fiber-cable-bag"] > 0
+        assert categories["carton-large-500g"] > 0
+        assert "inventory-item" not in categories
+        assert all("entity" not in detection for detection in detections)
         proprioception = call("GET", robot + "/sensors/proprioception")
         assert proprioception["joints"]["lift"] == pytest.approx(-0.45, abs=0.002)
         call("POST", robot + "/command", {"base": [0.05, -1.05, math.pi / 2],
