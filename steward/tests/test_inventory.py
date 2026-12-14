@@ -31,10 +31,18 @@ def test_inventory_composes_the_standalone_robot_and_loose_stock():
 
     stock = [model.joint(i) for i in range(model.njnt)
              if model.body(model.jnt_bodyid[i]).name.startswith("/World/Inventory/")]
-    assert len(stock) == 73
+    assert len(stock) == 67
     assert all(joint.type.item() == mujoco.mjtJoint.mjJNT_FREE for joint in stock)
     assert model.njnt == robot.njnt + len(stock)
     assert model.nu == 0
+
+    names = [model.geom(i).name for i in range(model.ngeom)]
+    assert not any(name.startswith(("/World/Task/", "/World/InventoryFixtures/middle_2/Guide_1_",
+                                    "/World/InventoryFixtures/bottom_2/Guide_0_")) for name in names)
+    bottom_right = [model.body(model.jnt_bodyid[joint.id]).name for joint in stock
+                    if model.body(model.jnt_bodyid[joint.id]).name.startswith("/World/Inventory/bottom_2/")]
+    assert len(bottom_right) == 10
+    assert all(name + "/Visual/Carton" in names for name in bottom_right)
 
     data = mujoco.MjData(model)
     mujoco.mj_step(model, data, nstep=1000)
@@ -57,7 +65,7 @@ def test_inventory_episode_exposes_the_native_model_in_the_world_console(tmp_pat
         assert not state["paused"] and state["task"] == ""
         assert list(state["robots"]) == [inventory.ROBOT_ID]
         assert state["view"]["lookat"] == inventory.OVERVIEW["lookat"]
-        assert len(state["groundTruth"]) == 74
+        assert len(state["groundTruth"]) == 68
         assert any(box["role"] == "robot" and min(box["size"]) > 0 for box in state["groundTruth"])
         scene = call("GET", f"{url}/wca/scene")
         assert not validate_world(scene)
@@ -72,7 +80,7 @@ def test_inventory_episode_exposes_the_native_model_in_the_world_console(tmp_pat
         assert {cam["id"] for cam in host.sim.robot_cameras(inventory.ROBOT_ID)} == {"head_camera", "wide_camera"}
         assert call("GET", f"{url}/wca/status")["freezeIdle"]
         host.sim.reset()
-        assert len(host.sim.template.entities) == 74
+        assert len(host.sim.template.entities) == 68
         assert not list((tmp_path / "scenarios").glob("*.json"))
     finally:
         host.stop()

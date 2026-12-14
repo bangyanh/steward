@@ -7,7 +7,7 @@ import sys
 from multiprocessing.connection import Connection
 from pathlib import Path
 
-SCENE = Path(__file__).resolve().parents[3] / "assets" / "inventory" / "scene_inventory.usda"
+SCENE = Path(__file__).resolve().parents[3] / "assets" / "inventory" / "scene_inventory_steward.usda"
 TIMESTEP = 1 / 120
 
 

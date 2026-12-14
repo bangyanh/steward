@@ -64,8 +64,8 @@ class Stage:
         self.sim.initialize_physics()
         self.robot = Articulation(ROBOT_PATH)
         self.robot.initialize()
-        # The collection uses one tensor view for the 73 bodies. Resolve its order against the USD paths.
-        self.rigids = RigidPrim(ITEM_PREFIX + "*/*")
+        # The collection uses one tensor view for the dynamic inventory bodies. Resolve its order against the USD paths.
+        self.rigids = RigidPrim(self.items)
         self.rigids.initialize()
         link_root = ROBOT_PATH + "/split_aloha_mid_360_with_piper/split_aloha_mid_360_with_piper"
         self.links = {key: RigidPrim(f"{link_root}/{path}") for key, path in {
