@@ -2258,8 +2258,10 @@ class Esim:
                             heading = np.array([c, s])
                             face = float(np.min(entity_box(furniture)[0].corners() @ heading))
                             depth = float(np.dot(xy, heading)) - face
-                            back = max(self.config.drawer_grasp_backoff, depth)
-                            close_reach = reach_m - back
+                            # Descend outside the cabinet, then advance the base to the
+                            # object's front grasp without stretching the tilted arm.
+                            back = self.config.drawer_grasp_backoff
+                            close_reach = reach_m - max(back, depth)
                             pitch = self.config.drawer_entry_pitch
                             ceiling = target_top + self.config.edge_grasp_depth
                             entry_floor = self.arm.min_lift_for(close_reach, pitch, lo=base_z, hi=ceiling)
@@ -2410,6 +2412,10 @@ class Esim:
             plan.update(piperRim=True, protectGraspFrame=True)
         if approach_over is not None:
             plan["approachLift"] = approach_over
+        if (self.piper_detections is not None and target.category.value == "puzzle_piece"
+                and support is not None and self._affords(support, "pourable")):
+            # A live reading of the rim can pull the fingers above the thin piece.
+            plan["liftMax"] = max(grasp_z, target_top + self.config.edge_grasp_depth)
         # Furniture-top picks: skill clamps live lift to this so a high ES centre does not close
         # in air. Always use denser XY/Z probes on a support surface — staged pistols / bottles are
         # often estimated taller than 0.12 m and otherwise keep the sparse probe set (seed2d: first

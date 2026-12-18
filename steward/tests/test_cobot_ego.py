@@ -330,9 +330,13 @@ def _receipt(api: str, skill: str, params: dict) -> tuple[dict, dict]:
     # A pour is checked along the whole tip on every side tried: many whole-body solves.
     receipt = call("POST", f"{api}/ego/predict", {"skill": skill, "params": params}, timeout=120)
     assert receipt["feasible"] and receipt["withinRiskLimit"], (skill, receipt["issues"])
+    return _execute_receipt(api, receipt)
+
+
+def _execute_receipt(api, receipt):
     job = call("POST", f"{api}/skill/run", {"receipt": receipt["id"]})
     done = _wait_job(api, job)
-    assert done["state"] == "succeeded", (skill, done["message"], done["log"])
+    assert done["state"] == "succeeded", (receipt["skill"], done["message"], done["log"])
     return receipt, done
 
 
@@ -430,15 +434,24 @@ def test_the_twin_takes_the_puzzle_box_by_its_rim_tilted_and_pours_it_out_onto_t
     assert sum(p[2] > 0.7 for p in pieces.values()) >= len(pieces) - 2, "the pieces land on the table"
 
 
-def _reachable_piece(api, box, *, flip=False):
-    """Prefer the pieces with room between the fingers and the box wall."""
-    pieces = [o for o in call("GET", f"{api}/ego/summary")["objects"]
-              if o["category"] == "puzzle_piece" and o.get("on") == box["id"]]
-    for piece in sorted(pieces, key=lambda o: math.dist(o["position"][:2], box["position"][:2])):
+def _pick_piece(api, box, uncovered_at, *, flip=False):
+    """Aim inside the exposed cluster even when removing the lid shifted the box."""
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        view = call("GET", f"{api}/ego/summary")
+        pieces = [o for o in view["objects"] if o["category"] == "puzzle_piece"
+                  and o.get("on") == box["id"] and view["t"] - o["lastSeenAgoS"] >= uncovered_at]
+        if pieces:
+            break
+        time.sleep(0.05)
+    else:
+        pytest.fail(f"No pieces observed in {box['id']} after lifting the lid")
+    centre = np.median([p["position"][:2] for p in pieces], axis=0)
+    for piece in sorted(pieces, key=lambda o: math.dist(o["position"][:2], centre)):
         receipt = call("POST", f"{api}/ego/predict", {"skill": "pick",
                        "params": {"target": piece["id"], "flip": flip}}, timeout=120)
         if receipt["feasible"] and receipt["withinRiskLimit"]:
-            return piece
+            return _execute_receipt(api, receipt)
     pytest.fail(f"No reachable piece in {box['id']}")
 
 
@@ -454,11 +467,9 @@ def test_the_twin_turns_a_puzzle_piece_over_in_the_air_and_sets_it_down_on_the_t
 
     def flip() -> tuple[dict, str, float]:
         lid, box, table = _puzzle_ids(api)
-        _receipt(api, "pick", {"target": lid["id"]})
+        _, lifted = _receipt(api, "pick", {"target": lid["id"]})
         _receipt(api, "place", {"on": table["id"], "offset": [0.35, 0.0]})
-        time.sleep(1)
-        piece = _reachable_piece(api, box, flip=True)
-        picked, _ = _receipt(api, "pick", {"target": piece["id"], "flip": True})
+        picked, _ = _pick_piece(api, box, lifted["finished"], flip=True)
         held = next(r["a"]["entity"] for r in host.sim.world_state()["relations"] if r["type"] == "attached")
         assert held.startswith('w:piece-'), f'expected a puzzle piece, grasped {held}'
         before = up(held)
@@ -479,11 +490,9 @@ def test_the_twin_lifts_puzzle_pieces_out_of_the_box_over_its_wall(cobot_in):
 
     def lift_one() -> tuple[dict, str]:
         lid, box, table = _puzzle_ids(api)
-        _receipt(api, "pick", {"target": lid["id"]})
+        _, uncovered = _receipt(api, "pick", {"target": lid["id"]})
         _receipt(api, "place", {"on": table["id"], "offset": [0.35, 0.0]})
-        time.sleep(1)
-        piece = _reachable_piece(api, box)
-        lifted, _ = _receipt(api, "pick", {"target": piece["id"]})
+        lifted, _ = _pick_piece(api, box, uncovered["finished"])
         held = next(r['a']['entity'] for r in host.sim.world_state()['relations'] if r['type'] == 'attached')
         assert held.startswith('w:piece-'), f'expected a puzzle piece, grasped {held}'
         _receipt(api, "place", {"on": table["id"], "offset": [-0.2, 0.1]})

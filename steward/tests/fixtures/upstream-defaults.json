@@ -4569,7 +4569,7 @@
     "steward/src/steward/ego/classify.py": "775df9643f963ecd0b5e2c3714e3bd12f748bb30b2cc34d4982da194029fa076",
     "steward/src/steward/ego/cobot_server.py": "edf85468390a0d8654fd767d8a94cad545c583d629f6582ddbf7cf9177c0cfe8",
     "steward/src/steward/ego/cobot_skills.py": "e30e65d31d81d8069535577658ec183cd5cb2642769b6ca5b2d190567d883e2e",
-    "steward/src/steward/ego/esim.py": "0d9368bd516c087a54214b319ec69f03496e3b65a37caebaf9d30727c90b9f70",
+    "steward/src/steward/ego/esim.py": "a8533bd2a8118279006d00801be50e5c40015715983247961aa124b787888a63",
     "steward/src/steward/ego/estimator.py": "c1c5e825fb50bcf3b66d4be00c22c38de07b3ffcc9335b77ae9e747826bfb29f",
     "steward/src/steward/ego/fasten.py": "236891a18e439594a1e5a339dc6ffb1573979f0efcac6da3af21c3fdeb958f6e",
     "steward/src/steward/ego/fasten_geometry.py": "31393cfcb888fa266e2c179507f218b3be1ff760d2e63ab4fae4c3b0e4e4051e",

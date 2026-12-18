@@ -58,7 +58,7 @@ def test_drawer_entry_uses_a_tilted_front_grasp_only_under_the_cabinet_top(monke
         assert plan['lift'] == pytest.approx(.63)
         face = min(entity_box(scene.entity('e:cabinet'))[0].corners()[:, 0])
         grasp = x + plan['graspOffset'][0]
-        assert grasp <= face
+        assert x - grasp == pytest.approx(esim.config.drawer_grasp_backoff)
         assert grasp - plan['drawerEntry'] <= face - esim.config.drawer_entry_backoff + 1e-9
         assert plan['drawerEntrySide'] > 0
         assert plan['drawerEntry'] > 0 and plan['drawerExit'] > plan['drawerEntry']
