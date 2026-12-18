@@ -2261,10 +2261,13 @@ class Esim:
                             # Descend outside the cabinet, then advance the base to the
                             # object's front grasp without stretching the tilted arm.
                             back = self.config.drawer_grasp_backoff
-                            close_reach = reach_m - max(back, depth)
+                            close_reach = reach_m - back
                             pitch = self.config.drawer_entry_pitch
                             ceiling = target_top + self.config.edge_grasp_depth
                             entry_floor = self.arm.min_lift_for(close_reach, pitch, lo=base_z, hi=ceiling)
+                            if entry_floor is None or not self.arm.reachable(high, close_reach, wrist_pitch=pitch):
+                                close_reach = reach_m - max(back, depth)
+                                entry_floor = self.arm.min_lift_for(close_reach, pitch, lo=base_z, hi=ceiling)
                             if entry_floor is None or not self.arm.reachable(high, close_reach, wrist_pitch=pitch):
                                 first = first or PredictionError("the tilted drawer entry is outside the arm workspace")
                                 approach = None
@@ -2416,6 +2419,10 @@ class Esim:
                 and support is not None and self._affords(support, "pourable")):
             # A live reading of the rim can pull the fingers above the thin piece.
             plan["liftMax"] = max(grasp_z, target_top + self.config.edge_grasp_depth)
+            if params.get("flip") and self.config.flip_in_air:
+                plan["closeReach"] = plan["reach"]
+        if in_drawer and self.config.drawer_entry_pitch > 0 and plan.get("closePitch") == 0:
+            plan["drawerVertical"] = True
         # Furniture-top picks: skill clamps live lift to this so a high ES centre does not close
         # in air. Always use denser XY/Z probes on a support surface — staged pistols / bottles are
         # often estimated taller than 0.12 m and otherwise keep the sparse probe set (seed2d: first
