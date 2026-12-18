@@ -352,9 +352,8 @@ def test_the_twin_takes_things_out_of_both_drawers_deep_ones_with_its_tool_tilte
         plans = {}
         for cabinet_side, wanted in ((True, "pill_bottle"), (False, "pistol")):
             drawer = drawers[cabinet_side]
-            if not cabinet_side:
-                # The sideboard is across the room from the first drawer. Refresh its handle pose.
-                _approach_to_observe(api, drawer, distance=1.3, timeout_s=600)
+            # Refresh the handle pose from nearby before planning either pull.
+            _approach_to_observe(api, drawer, distance=1.3, timeout_s=600)
             _receipt(api, "open", {"target": drawer["id"]})
             def contents():
                 return [o for o in call("GET", f"{api}/ego/summary")["objects"]
@@ -467,9 +466,10 @@ def test_the_twin_turns_a_puzzle_piece_over_in_the_air_and_sets_it_down_on_the_t
 
     def flip() -> tuple[dict, str, float]:
         lid, box, table = _puzzle_ids(api)
-        _, lifted = _receipt(api, "pick", {"target": lid["id"]})
+        _receipt(api, "pick", {"target": lid["id"]})
+        uncovered_at = call("GET", f"{api}/ego/summary")["t"]
         _receipt(api, "place", {"on": table["id"], "offset": [0.35, 0.0]})
-        picked, _ = _pick_piece(api, box, lifted["finished"], flip=True)
+        picked, _ = _pick_piece(api, box, uncovered_at, flip=True)
         held = next(r["a"]["entity"] for r in host.sim.world_state()["relations"] if r["type"] == "attached")
         assert held.startswith('w:piece-'), f'expected a puzzle piece, grasped {held}'
         before = up(held)
@@ -490,9 +490,10 @@ def test_the_twin_lifts_puzzle_pieces_out_of_the_box_over_its_wall(cobot_in):
 
     def lift_one() -> tuple[dict, str]:
         lid, box, table = _puzzle_ids(api)
-        _, uncovered = _receipt(api, "pick", {"target": lid["id"]})
+        _receipt(api, "pick", {"target": lid["id"]})
+        uncovered_at = call("GET", f"{api}/ego/summary")["t"]
         _receipt(api, "place", {"on": table["id"], "offset": [0.35, 0.0]})
-        lifted, _ = _pick_piece(api, box, uncovered["finished"])
+        lifted, _ = _pick_piece(api, box, uncovered_at)
         held = next(r['a']['entity'] for r in host.sim.world_state()['relations'] if r['type'] == 'attached')
         assert held.startswith('w:piece-'), f'expected a puzzle piece, grasped {held}'
         _receipt(api, "place", {"on": table["id"], "offset": [-0.2, 0.1]})

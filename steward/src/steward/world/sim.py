@@ -165,12 +165,16 @@ class GraspConfig:
 FINGER_THICKNESS_M = 0.015
 
 
-def _at_edge(obb, point: np.ndarray, band: float = 0.03, finger: float = FINGER_THICKNESS_M) -> bool:
+def _at_edge(obb, point: np.ndarray, band: float = 0.03, finger: float = FINGER_THICKNESS_M,
+             *, hollow: bool = False) -> bool:
     """Whether fingers closing at ``point`` close on an oriented box's edge, the wall between them:
     inside it no deeper than ``band`` (a gripper's width) from a side face -- deeper, they close on
     what lies inside it -- or outside it by no more than a finger's thickness."""
     local = np.abs(matrix_from_quat(obb.quat).T @ (np.asarray(point, float) - np.asarray(obb.center)))
     half = np.asarray(obb.size) / 2
+    # Above an open container only the sides have material between the fingers.
+    if hollow and np.min(half[:2] - local[:2]) > band:
+        return False
     outside = float(np.linalg.norm(np.maximum(local - half, 0.0)))
     if outside > 0.0:
         return outside <= finger
@@ -1224,7 +1228,7 @@ class WorldSim:
             # A hollow container's bounding-box centre is empty space. Its rim is graspable;
             # proximity to that centre must not outrank an object inside the container.
             centred = not pourable and d <= self.grasp.capture_radius
-            if not centred and not _at_edge(obb, grip):
+            if not centred and not _at_edge(obb, grip, hollow=pourable):
                 continue
             candidates.append((ent.id, obb, d, centred, pourable))
         # Fingers closing on an object's middle take it before the rim of another they are near

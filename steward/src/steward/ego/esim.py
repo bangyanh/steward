@@ -2261,10 +2261,13 @@ class Esim:
                             # Descend outside the cabinet, then advance the base to the
                             # object's front grasp without stretching the tilted arm.
                             back = self.config.drawer_grasp_backoff
-                            close_reach = reach_m - max(back, depth)
+                            close_reach = reach_m - back
                             pitch = self.config.drawer_entry_pitch
                             ceiling = target_top + self.config.edge_grasp_depth
                             entry_floor = self.arm.min_lift_for(close_reach, pitch, lo=base_z, hi=ceiling)
+                            if entry_floor is None or not self.arm.reachable(high, close_reach, wrist_pitch=pitch):
+                                close_reach = reach_m - max(back, depth)
+                                entry_floor = self.arm.min_lift_for(close_reach, pitch, lo=base_z, hi=ceiling)
                             if entry_floor is None or not self.arm.reachable(high, close_reach, wrist_pitch=pitch):
                                 first = first or PredictionError("the tilted drawer entry is outside the arm workspace")
                                 approach = None
@@ -2416,6 +2419,12 @@ class Esim:
                 and support is not None and self._affords(support, "pourable")):
             # A live reading of the rim can pull the fingers above the thin piece.
             plan["liftMax"] = max(grasp_z, target_top + self.config.edge_grasp_depth)
+            if params.get("flip") and self.config.flip_in_air:
+                plan.update(piperPiece=True, closeReach=plan["reach"])
+        if in_drawer and self.config.drawer_entry_pitch > 0 and plan.get("closePitch") == 0:
+            plan["drawerVertical"] = True
+            back = self.config.drawer_grasp_backoff
+            grasp_offset = (-back * math.cos(plan["yaw"]), -back * math.sin(plan["yaw"]))
         # Furniture-top picks: skill clamps live lift to this so a high ES centre does not close
         # in air. Always use denser XY/Z probes on a support surface — staged pistols / bottles are
         # often estimated taller than 0.12 m and otherwise keep the sparse probe set (seed2d: first
@@ -3029,10 +3038,17 @@ class Esim:
                     return str(exc)
                 return None
         flip = bool(params.get("flip"))
+        release_height = height
+        flip_reach = None
         if flip and self.config.flip_in_air:
             # A piece taken with the tool tilted most needs a higher place: query short docks at the
             # tilted-carry floor instead of a fixed ~0.90 m guess.
             pitch = self.arm.geometry.wrist_pitch_max
+            # Leave room for a short dock while lowering the turned piece near the surface.
+            for reach in np.arange(self.reach_min, self.reach_max - 0.06, self.config.dock_backoff_step):
+                if self.arm.reachable(release_height, reach, wrist_pitch=pitch):
+                    flip_reach = float(reach) + 0.06
+                    break
             height = max(height, self.config.tilted_carry_floor)
             while height < self.lift_max - 1e-9 and not all(
                     self.arm.reachable(height, r, wrist_pitch=pitch) for r in (0.40, 0.43, 0.45)):
@@ -3062,7 +3078,7 @@ class Esim:
             approach, grip = self._grip_approach(es, self._anchor(es, support), held, spot, height, wrist_turn, flip, turn,
                                                  lifts=[over, height] if over is not None else None, tool_roll=tool_roll,
                                                  exact_rotation=assembly_placement is not None or pair_placement,
-                                                 dock_clear=drawer_clear, mouth_only=drawer_mouth)
+                                                 dock_clear=drawer_clear, mouth_only=drawer_mouth, min_reach=flip_reach)
             release_height_check = None
             from steward.ego.edge_geometry import enabled as contact_window_enabled
             if assembly_release is not None or (contact_window_enabled() and edge_placement is not None and edge_placement.get('contactWindow')):
@@ -3096,13 +3112,13 @@ class Esim:
                     height = exact_height
                     approach, grip = self._grip_approach(es, self._anchor(es, support), held, spot, height,
                         wrist_turn, flip, turn, lifts=[over, height] if over is not None else None,
-                        tool_roll=tool_roll, exact_rotation=True, dock_clear=drawer_clear, mouth_only=drawer_mouth)
+                        tool_roll=tool_roll, exact_rotation=True, dock_clear=drawer_clear, mouth_only=drawer_mouth, min_reach=flip_reach)
         else:
             approach, grip = self._grip_approach(
                 es, self._anchor(es, support), held, spot, height, wrist_turn, flip, turn,
                 lifts=[over, height] if over is not None else None, tool_roll=tool_roll,
                 exact_rotation=assembly_placement is not None,
-                dock_clear=drawer_clear, mouth_only=drawer_mouth)
+                dock_clear=drawer_clear, mouth_only=drawer_mouth, min_reach=flip_reach)
         assembly_turn = None
         if assembly_placement is not None and flip and not self.config.flip_in_air:
             low, high = assembly_placement
@@ -3271,7 +3287,7 @@ class Esim:
                 plan['relativeTurn'] = dict(fromRoll=self._arm_joints(es).get('wrist_roll', 0.),
                                             toRoll=flip_roll)
             if self.config.flip_in_air:
-                plan.update(self._turn_over_plan(es, held, plan, height, surface, area))
+                plan.update(self._turn_over_plan(es, held, plan, release_height, surface, area))
         elif place_roll is not None:
             plan["wristRoll"] = place_roll  # tipped about the arm (e.g. π/2 to set it down on its side)
         if _assembly_enabled():
@@ -3780,14 +3796,11 @@ class Esim:
             raise PredictionError(f"{held.id} was taken with the tool tilted {pitch:.2f} rad; turning it over needs it "
                                   f"taken tilted at least {cfg.flip_pitch_min:.2f} rad: put it down and pick it again "
                                   "with flip")
-        turn = min(self.lift_max, height + cfg.flip_turn_above)
+        turn = min(self.lift_max, approach.get("lift", height) + cfg.flip_turn_above)
         yaw = approach.get("wristYaw", self._arm_joints(es).get("wrist_yaw", 0.0))
         low = self.arm.turn_over(turn, reach, pitch, height, surface, edge, wrist_yaw=yaw)
         if low is None:
             raise PredictionError(f"the arm cannot turn {held.id} over {reach:.2f} m out")
-        if low - height > cfg.flip_drop_max:
-            raise PredictionError(f"turned over, {held.id} comes down only to {low - height:.2f} m above where it is "
-                                  f"set down; it would drop more than {cfg.flip_drop_max:.2f} m")
         # A dock that lands short (dock_tol is 6 cm) must still hold the lowered pose with the tool
         # tilted; raise the release height into the USD envelope for that short reach.
         short = max(0.10, reach - 0.06)
@@ -3800,6 +3813,9 @@ class Esim:
             low = max(low, floor + 0.02)
         else:
             low = max(low, self.config.tilted_carry_floor)
+        if low - height > cfg.flip_drop_max:
+            raise PredictionError(f"turned over, {held.id} comes down only to {low - height:.2f} m above where it is "
+                                  f"set down; it would drop more than {cfg.flip_drop_max:.2f} m")
         return {"turnLift": turn, "lift": low}
 
     if _assembly_enabled():
@@ -3861,7 +3877,7 @@ class Esim:
                        tool_over_spot: bool = False, endpoint_offset: np.ndarray | None = None,
                        fixed_pitch: float | None = None, record_path: bool = False,
                        dock_clear: set[str] | None = None,
-                       mouth_only: bool = False) -> tuple[dict, tuple[float, float]]:
+                       mouth_only: bool = False, min_reach: float | None = None) -> tuple[dict, tuple[float, float]]:
         """The approach that brings the held object's centre over ``spot``, and the gripper's spot
         for it: on each side of the support, where the gripper goes for the heading docked there.
 
@@ -3966,7 +3982,7 @@ class Esim:
         approach = self._approach(es, anchor, grip_at, height, {held.id}, heading_issue=heading_issue,
                                   pitches=hold_pitch, lifts=lifts, wrist=wrist_at,
                                   approach_path=None if flip and self.config.flip_in_air else path,
-                                  dock_clear=dock_clear, mouth_only=mouth_only, oblique=oblique)
+                                  dock_clear=dock_clear, mouth_only=mouth_only, oblique=oblique, min_reach=min_reach)
         if record_path:
             approach['armApproach'] = checked_paths[(approach['yaw'], approach['reach'],
                                                      approach['retractReach'], approach.get('wristPitch', 0.))]
