@@ -202,6 +202,15 @@ def test_place_rejects_flip_together_with_roll():
     assert "cannot flip and roll" in "; ".join(receipt["issues"])
 
 
+def test_flip_lowers_below_the_carry_floor_before_releasing(monkeypatch):
+    model, scene = _scene()
+    esim = Esim(model, EsimConfig(flip_in_air=True, flip_pitch_min=0.))
+    monkeypatch.setattr(esim.arm, "turn_over", lambda lift, reach, pitch, floor, *args, **kwargs: floor)
+    receipt = esim.predict(scene, "place", {"on": "e:4", "offset": [0.0, 0.1], "flip": True})
+    assert receipt["feasible"], receipt["issues"]
+    assert receipt["plan"]["lift"] < esim.config.tilted_carry_floor < receipt["plan"]["turnLift"]
+
+
 def test_tabletop_flip_fits_the_slide_robots_declared_wrist_limits():
     model, scene = _scene()
     receipt = Esim(model).predict(scene, "place", {"on": "e:4", "offset": [0.0, 0.1], "flip": True})
