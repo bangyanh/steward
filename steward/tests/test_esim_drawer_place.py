@@ -171,6 +171,19 @@ def test_place_into_open_drawer_docks_past_the_mouth():
     assert abs(math.cos(receipt["plan"]["yaw"] - front.yaw) + 1.0) < 0.2
 
 
+def test_low_drawer_release_leaves_room_for_the_wrist_above_the_panel():
+    model, scene = _drawer_place_scene()
+    scene.entity("e:77").pose.value["p"][0] = .89
+    planner = Esim(model)
+    params = {"on": "e:21"}
+    assert planner.predict(scene, "place", params)["plan"]["reach"] < .36
+    planner.config.drawer_entry_pitch = .5
+    receipt = planner.predict(scene, "place", params)
+    assert receipt["feasible"], receipt["issues"]
+    assert receipt["plan"]["reach"] == pytest.approx(.36)
+    assert receipt["plan"]["approachLift"] > receipt["plan"]["lift"]
+
+
 def test_piper_tries_a_farther_drawer_dock_only_when_the_nearest_pose_is_unreachable(monkeypatch):
     from steward.ego.piper_arm import PiperArmConfig
 

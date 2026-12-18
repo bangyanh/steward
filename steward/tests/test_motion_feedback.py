@@ -169,6 +169,26 @@ def test_piper_backs_up_before_reaching_for_a_lid_inside_minimum_reach(monkeypat
         executor._pick_target(Job('j', 'pick', 'r'), lid)
 
 
+def test_flip_approaches_the_observed_piece_when_its_track_moves_to_the_rim(monkeypatch):
+    state = {'stamp': 0., 'toolOffset': 0., 'odometry': {'x': 0., 'y': 0., 'yaw': 0.},
+             'entities': {'piece': {'p': [.43, .1, .8]}}}
+    executor = SkillExecutor(lambda command: None, lambda: state, lambda eid: eid, MotionConfig())
+    monkeypatch.setattr(executor, '_dock', lambda *args: None)
+    monkeypatch.setattr(executor, '_align_lateral', lambda xy: None)
+    monkeypatch.setattr(executor, '_translate_to', lambda *args: pytest.fail("left the checked flip dock"))
+
+    def reach(plan, xy, lift):
+        assert xy == pytest.approx([.57, 0.])
+        assert lift == pytest.approx(.765)
+        raise SkillFailed('stop before extending')
+
+    monkeypatch.setattr(executor, '_reach_over', reach)
+    plan = {'target': 'piece', 'targetP': [.57, 0., .765], 'reach': .57, 'wristPitch': 1.05,
+            'lift': .765, 'approachLift': 1.02, 'piperPiece': True}
+    with pytest.raises(SkillFailed, match='stop before extending'):
+        executor._pick_target(Job('j', 'pick', 'r'), plan)
+
+
 def test_piper_keeps_the_gripper_open_when_rim_pitch_does_not_settle(monkeypatch):
     state = {'stamp': 0., 'toolOffset': 0., 'odometry': {'x': 0., 'y': 0., 'yaw': 0.},
              'entities': {}, 'joints': {'wrist_pitch': .962, 'reach': .52}}

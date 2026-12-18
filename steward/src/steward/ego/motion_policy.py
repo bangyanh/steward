@@ -692,7 +692,11 @@ class PiperMotionPolicy(PlanarMotionPolicy):
             driver._align_lateral(handle[:2])
 
     def after_handle(self, driver: SkillExecutor, plan: dict) -> None:
-        """Cross the short-reach band at working height before retreating and lowering to stow."""
+        """Clear the released handle before lifting past the closed drawer front."""
+        if plan["direction"] < 0 and not driver.config.fixed_root:
+            o = driver._state()["odometry"]
+            back = self.settings.handle_lower_clearance
+            driver._translate_to(o["x"] + back * plan["axis"][0], o["y"] + back * plan["axis"][1], plan["yaw"])
         driver._set_joint("lift", max(driver.config.working_lift, driver.config.stow_lift,
                                       driver.config.untilted_exit_lift))
         driver._set_joint("reach", driver.config.retract_reach)

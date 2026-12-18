@@ -59,6 +59,7 @@ def test_drawer_entry_uses_a_tilted_front_grasp_only_under_the_cabinet_top(monke
         face = min(entity_box(scene.entity('e:cabinet'))[0].corners()[:, 0])
         grasp = x + plan['graspOffset'][0]
         assert x - grasp == pytest.approx(esim.config.drawer_grasp_backoff)
+        assert plan['closeReach'] == pytest.approx(plan['reach'] - esim.config.drawer_grasp_backoff)
         assert grasp - plan['drawerEntry'] <= face - esim.config.drawer_entry_backoff + 1e-9
         assert plan['drawerEntrySide'] > 0
         assert plan['drawerEntry'] > 0 and plan['drawerExit'] > plan['drawerEntry']
@@ -200,6 +201,25 @@ def test_place_rejects_flip_together_with_roll():
     receipt = Esim(model).predict(scene, "place", {"on": "e:4", "flip": True, "roll": math.pi / 2})
     assert not receipt["feasible"]
     assert "cannot flip and roll" in "; ".join(receipt["issues"])
+
+
+def test_flip_lowers_below_the_carry_floor_before_releasing(monkeypatch):
+    model, scene = _scene()
+    esim = Esim(model, EsimConfig(flip_in_air=True, flip_pitch_min=0.))
+    monkeypatch.setattr(esim.arm, "turn_over", lambda lift, reach, pitch, floor, *args, **kwargs: floor)
+    receipt = esim.predict(scene, "place", {"on": "e:4", "offset": [0.0, 0.1], "flip": True})
+    assert receipt["feasible"], receipt["issues"]
+    assert receipt["plan"]["lift"] < esim.config.tilted_carry_floor < receipt["plan"]["turnLift"]
+
+
+def test_flip_refuses_a_drop_that_exceeds_the_limit_after_dock_adjustment(monkeypatch):
+    model, scene = _scene()
+    esim = Esim(model, EsimConfig(flip_in_air=True, flip_pitch_min=0.))
+    monkeypatch.setattr(esim.arm, "turn_over", lambda lift, reach, pitch, floor, *args, **kwargs: floor)
+    monkeypatch.setattr(esim.arm, "min_lift_for", lambda *args, **kwargs: 1.0)
+    receipt = esim.predict(scene, "place", {"on": "e:4", "offset": [0.0, 0.1], "flip": True})
+    assert not receipt["feasible"]
+    assert "would drop more than" in receipt["issues"][0]
 
 
 def test_tabletop_flip_fits_the_slide_robots_declared_wrist_limits():

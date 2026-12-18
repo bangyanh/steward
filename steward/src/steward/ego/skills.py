@@ -2131,7 +2131,8 @@ class SkillExecutor:
         def aimed(entity: dict) -> dict:
             return {"p": [entity["p"][0] + ox, entity["p"][1] + oy, entity["p"][2] + dz]}
 
-        if plan.get("piperRim"):
+        # Similar pieces can exchange track IDs while the arm obscures the box.
+        if plan.get("piperRim") or plan.get("piperPiece"):
             target = {"p": list(plan["targetP"])}
         target = aimed(target)
         self._align_lateral(target["p"][:2])
@@ -2142,9 +2143,8 @@ class SkillExecutor:
         if tilted or plan.get("piperFlatEdge"):
             self._restore_planned_reach(plan, target["p"][:2])
         if tilted:
-            # Hard cap: deep-drawer approaches were sized ≤0.50 m; never extend past that while tilted. A fixed root
-            # cannot shorten its reach by moving: its tilted reach is the one the plan checked on the arm's table.
-            for _ in range(0 if self.config.fixed_root or plan.get("piperRim") else 8):
+            # Drawer approaches are sized for 0.50 m. Keep the checked dock for box grasps.
+            for _ in range(0 if self.config.fixed_root or plan.get("piperRim") or plan.get("piperPiece") else 8):
                 if self._reach_to(target["p"][:2]) <= 0.50:
                     break
                 o = self._state()["odometry"]

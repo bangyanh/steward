@@ -150,6 +150,17 @@ def test_drawer_travel_starts_from_the_actual_handle_grasp(monkeypatch, directio
     assert moved == pytest.approx(direction * .3)
 
 
+def test_piper_backs_away_from_a_closed_drawer_before_raising_the_wrist(monkeypatch):
+    state = {'odometry': {'x': 1.5, 'y': .2, 'yaw': 0.}}
+    executor = SkillExecutor(lambda command: None, lambda: state, lambda eid: eid)
+    moves = []
+    monkeypatch.setattr(executor, '_set_joint', lambda name, value: moves.append(name))
+    monkeypatch.setattr(executor, '_translate_to', lambda x, y, yaw: moves.append((x, y)))
+    policy = PiperMotionPolicy(MotionPolicyConfig(handle_lower_clearance=.08))
+    policy.after_handle(executor, {'direction': -1., 'axis': [-1., 0.], 'yaw': 0., 'viewing': [1., .2]})
+    assert moves == [(1.42, .2), 'lift', 'reach', (1., .2), 'lift']
+
+
 def test_stop_during_failure_recovery_sends_no_later_commands(monkeypatch):
     executor = SkillExecutor(lambda cmd: None, lambda: {'stamp': 1, 'joints': {'lift': .9}}, lambda eid: eid)
     attempted = []
