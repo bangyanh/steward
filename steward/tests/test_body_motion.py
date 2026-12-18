@@ -150,6 +150,21 @@ def test_drawer_travel_starts_from_the_actual_handle_grasp(monkeypatch, directio
     assert moved == pytest.approx(direction * .3)
 
 
+@pytest.mark.parametrize('capture', [.05, .02])
+def test_piper_keeps_dock_precision_until_below_the_drawer_top(monkeypatch, capture):
+    state = {'odometry': {'x': 1.5, 'y': .2, 'yaw': 0.}}
+    executor = SkillExecutor(lambda command: None, lambda: state, lambda eid: eid)
+    tolerances = []
+    for name in ('_set_joint', '_wait', '_settle_for_release'):
+        monkeypatch.setattr(executor, name, lambda *args: None)
+    monkeypatch.setattr(executor, '_gripper_xy', lambda: np.array([2., .2]))
+    monkeypatch.setattr(executor, '_translate_to', lambda x, y, yaw, tol: tolerances.append(tol))
+    plan = {'drawerEntry': .09, 'drawerEntrySide': .14, 'closeReach': .46,
+            'closePitch': .5, 'approachLift': .85, 'captureRadius': capture}
+    PiperMotionPolicy().approach(executor, plan, [2.09, .06], .71)
+    assert tolerances == [executor.config.dock_position_tol, min(executor.config.position_tol, capture)]
+
+
 def test_piper_backs_away_from_a_closed_drawer_before_raising_the_wrist(monkeypatch):
     state = {'odometry': {'x': 1.5, 'y': .2, 'yaw': 0.}}
     executor = SkillExecutor(lambda command: None, lambda: state, lambda eid: eid)

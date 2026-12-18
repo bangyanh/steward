@@ -667,7 +667,10 @@ class PiperMotionPolicy(PlanarMotionPolicy):
         driver._settle_for_release()
         o = driver._state()["odometry"]
         delta = np.array(xy) - driver._gripper_xy()
-        driver._translate_to(o["x"] + delta[0], o["y"] + delta[1], o["yaw"], tol=driver.config.dock_position_tol)
+        # Once below the top, stop within normal base precision. The measured
+        # gripper distance still gates closing on the target.
+        tolerance = min(driver.config.position_tol, plan["captureRadius"])
+        driver._translate_to(o["x"] + delta[0], o["y"] + delta[1], o["yaw"], tol=tolerance)
 
     def prepare_carry(self, driver: SkillExecutor, plan: dict) -> None:
         """Leave the space below the cabinet top before lifting a drawer grasp."""
