@@ -198,6 +198,12 @@ def test_piper_grasps_the_outer_rim_even_when_a_piece_is_within_the_capture_radi
         sim._try_attach(rs, grip, link)
         assert grip.attached == "w:box"
         sim._release(rs, grip)
+        rim = pinch.copy()
+        pinch[:] = [box.center[0], box.center[1], box.center[2] + box.size[2] / 2 + 0.005]
+        sim._try_attach(rs, grip, link)
+        assert grip.attached.startswith("w:piece-"), "the hollow opening has no horizontal grasp surface"
+        sim._release(rs, grip)
+        pinch[:] = rim
         pinch[2] = sim._entity_pose("w:piece-00")["p"][2]
         sim._try_attach(rs, grip, link)
         assert grip.attached.startswith("w:piece-")

@@ -169,6 +169,23 @@ def test_piper_backs_up_before_reaching_for_a_lid_inside_minimum_reach(monkeypat
         executor._pick_target(Job('j', 'pick', 'r'), lid)
 
 
+def test_piper_aligns_above_the_open_drawer_before_descending(monkeypatch):
+    from steward.ego.motion_policy import PiperMotionPolicy
+
+    state = {'odometry': {'x': 0., 'y': 0., 'yaw': 0.}}
+    executor = SkillExecutor(lambda command: None, lambda: state, lambda eid: eid, MotionConfig())
+    moves = []
+    monkeypatch.setattr(executor, '_set_joint', lambda joint, value: moves.append((joint, value)))
+    monkeypatch.setattr(executor, '_untilt', lambda: moves.append('untilt'))
+    monkeypatch.setattr(executor, '_settle_for_release', lambda: moves.append('settled'))
+    monkeypatch.setattr(executor, '_gripper_xy', lambda: np.array([.4, 0.]))
+    monkeypatch.setattr(executor, '_translate_to', lambda x, y, yaw, tol: moves.append(('base', x, y)))
+    plan = {'drawerVertical': True, 'approachLift': .86, 'closeReach': .4}
+    PiperMotionPolicy().approach(executor, plan, [.48, .02], .625)
+    assert moves == [('lift', max(.86, executor.config.working_lift)), ('reach', .4), 'untilt', 'settled',
+                     ('base', pytest.approx(.08), .02), ('lift', .625)]
+
+
 def test_piper_keeps_the_gripper_open_when_rim_pitch_does_not_settle(monkeypatch):
     state = {'stamp': 0., 'toolOffset': 0., 'odometry': {'x': 0., 'y': 0., 'yaw': 0.},
              'entities': {}, 'joints': {'wrist_pitch': .962, 'reach': .52}}
