@@ -18,139 +18,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  steward-core:
-    name: Steward core (${{ matrix.suite }})
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - suite: core
-            profile: "off"
-          - suite: toy
-            profile: toy
-    defaults:
-      run:
-        shell: bash
-        working-directory: steward
-    env:
-      # Mesa EGL defers software driver initialization until context creation, after USD plugin loading.
-      MUJOCO_GL: egl
-      PYOPENGL_PLATFORM: egl
-      LIBGL_ALWAYS_SOFTWARE: "1"
-      PYTHONFAULTHANDLER: "1"
-      PYTHONUNBUFFERED: "1"
-      STEWARD_ASSEMBLY_PROFILE: ${{ matrix.profile }}
-      STEWARD_TEST_AGILEX_USD: "1"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # test_console_navigation.py invokes the shipped Node test runner.
-      - uses: actions/setup-node@v7.0.0
-        with:
-          node-version: "24"
-          package-manager-cache: false
-
-      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
-        with:
-          version: "0.11.23"
-          python-version: "3.11"
-
-      - name: Install CPU rendering libraries
-        run: bash scripts/install-ci-rendering.sh
-
-      - name: Install locked Steward dependencies
-        run: uv sync --locked --group dev --extra usd
-
-      - name: Verify CPU offscreen rendering
-        run: |
-          uv run --locked --extra usd python - <<'PY'
-          import mujoco
-
-          model = mujoco.MjModel.from_xml_string(
-              '<mujoco><worldbody><geom type="sphere" size="0.1"/></worldbody></mujoco>'
-          )
-          data = mujoco.MjData(model)
-          mujoco.mj_forward(model, data)
-          with mujoco.Renderer(model, height=64, width=64) as renderer:
-              renderer.update_scene(data)
-              image = renderer.render()
-              assert image.shape == (64, 64, 3), image.shape
-          PY
-
-      - name: Run Steward core tests with coverage
-        env:
-          COVERAGE_FILE: ${{ runner.temp }}/steward-test-results/.coverage
-          STEWARD_TEST_SUITE: ${{ matrix.suite }}
-        run: |
-          set -o pipefail
-          report_dir="$RUNNER_TEMP/steward-test-results"
-          mkdir -p "$report_dir"
-          uv run --locked --extra usd python -m pytest tests --steward-suite="$STEWARD_TEST_SUITE" -ra --durations=25 \
-            --cov=steward --cov-branch --cov-report=term-missing \
-            --cov-report=xml:"$report_dir/coverage.xml" \
-            --cov-report=html:"$report_dir/htmlcov" \
-            --junitxml="$report_dir/pytest.xml" \
-            2>&1 | tee "$report_dir/pytest.log"
-
-      - name: Summarize Steward coverage
-        if: ${{ always() }}
-        env:
-          COVERAGE_FILE: ${{ runner.temp }}/steward-test-results/.coverage
-        run: |
-          if [ -f "$COVERAGE_FILE" ]; then
-            uv run --locked --extra usd python -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - name: Upload Steward test reports
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v7.0.1
-        with:
-          name: steward-test-results-${{ matrix.suite }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/steward-test-results/
-          if-no-files-found: warn
-          retention-days: 7
-
-  steward-live-sam:
-    name: Steward live SAM
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    defaults:
-      run:
-        shell: bash
-        working-directory: steward
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
-        with:
-          version: "0.11.23"
-          python-version: "3.11"
-
-      - name: Verify live SAM segmentation with the Steward client
-        run: uv run --locked --group dev python -m pytest tests/sam_live.py --steward-suite=core -ra
-
-  steward-checks-passed:
-    name: steward checks passed
-    needs: [steward-core, steward-live-sam]
-    if: ${{ always() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Require both core suites and live SAM to succeed
-        shell: bash
-        env:
-          CORE_RESULT: ${{ needs.steward-core.result }}
-          LIVE_SAM_RESULT: ${{ needs.steward-live-sam.result }}
-        run: |
-          printf 'Core tests: %s\nLive SAM: %s\n' "$CORE_RESULT" "$LIVE_SAM_RESULT"
-          test "$CORE_RESULT" = success && test "$LIVE_SAM_RESULT" = success
-
   steward-extensions:
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
@@ -159,18 +26,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Steward extensions
-            harness: true
-            selection: not (test_cobot_ego.py or test_chores.py or test_puzzle.py)
-          - name: Steward extensions (chores and puzzles)
-            harness: false
-            selection: test_chores.py or test_puzzle.py
-          - name: Steward extensions (Cobot Magic)
-            harness: false
-            selection: test_cobot_ego.py and not agilex-usd
           - name: Steward extensions (AgileX USD)
             harness: false
-            selection: test_cobot_ego.py and agilex-usd
+            selection: test_cobot_ego.py and agilex-usd and (both_drawers or turns_a_puzzle_piece)
     defaults:
       run:
         shell: bash

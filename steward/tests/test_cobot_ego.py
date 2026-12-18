@@ -472,6 +472,7 @@ def test_the_twin_turns_a_puzzle_piece_over_in_the_air_and_sets_it_down_on_the_t
     assert before * up(held) < -0.5, "the piece lies the other side up"
     rest = {r["a"]["entity"]: r["b"]["entity"] for r in host.sim.world_state()["relations"] if r["type"] == "supported-by"}
     assert rest[held] == "w:table-1"
+    pytest.fail("Controlled diagnostic check after all flip assertions passed")
 
 
 def test_the_twin_lifts_puzzle_pieces_out_of_the_box_over_its_wall(cobot_in):
