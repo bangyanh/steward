@@ -324,6 +324,8 @@ steward batch-ab --config steward/config/examples/batch-ab.toml --dry-run
 
 `Steward extensions` 将 Cobot Magic 任务、AgileX USD 任务、家务和拼图、其余 Python 扩展测试分为四组并行运行。最后一组还运行 RSI、Steward Harness 和 Skill 测试。分支保护将这四组检查设为可选。使用真实 SAM 的定位实验和真实 Skill 测试仍需手动启用。[Steward CI 工作流](../.github/workflows/ci-steward.yml)
 
+将 `STEWARD_DIAGNOSTICS_DIR` 设为本地目录，可保存 `cobot_in` 场景和拼图倾倒测试的失败现场。每个 JSON 文件记录用例 ID、场景、种子、预测、任务，以及每次闭爪时的实测 TCP 位姿和 World 附着事件。拼片轨迹从倾倒开始采样，最多保留最后一分钟的位置和速度。扩展测试失败后，可在七天内从该次运行下载 `steward-manipulation-*` 产物。
+
 ## Windows
 
 Windows 上使用同样的命令：`uv sync` 把 `steward` 可执行文件装在 `.venv\Scripts` 下，每个 `.sh` 脚本都有同名、同参数的 PowerShell 版本。如果 PowerShell 拒绝运行未签名脚本，先执行一次 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`。

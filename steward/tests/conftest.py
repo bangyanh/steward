@@ -16,6 +16,38 @@ from steward.authoring.service import AuthoringService, build_default_kitchen
 TESTS_DIR = Path(__file__).resolve().parent
 ASSEMBLY_TESTS = frozenset(json.loads((TESTS_DIR / "assembly_profile_tests.json").read_text(encoding="utf-8")))
 CORE_TESTS = json.loads((TESTS_DIR / "core_tests.json").read_text(encoding="utf-8"))
+FAILED_CALL = pytest.StashKey[pytest.TestReport]()
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    report = yield
+    if report.when == "call" and report.failed:
+        item.stash[FAILED_CALL] = report
+    return report
+
+
+@pytest.fixture
+def trace_manipulation(request, monkeypatch):
+    """Save failed manipulation runs after the test has shut down its workers."""
+    from manipulation_trace import ManipulationTrace
+
+    directory = os.environ.get("STEWARD_DIAGNOSTICS_DIR")
+
+    def watch(host, runtime):
+        if not directory:
+            return
+        trace = ManipulationTrace(host, runtime, monkeypatch)
+
+        def finish():
+            if FAILED_CALL in request.node.stash:
+                trace.save(Path(directory), request.node.stash[FAILED_CALL])
+
+        request.addfinalizer(finish)
+        if trace.pieces:
+            request.addfinalizer(host.sim.subscribe_steps(trace.sample))
+
+    return watch
 
 
 def pytest_addoption(parser):

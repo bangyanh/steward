@@ -324,6 +324,8 @@ The live SAM check sends a synthetic image to the [configured SAM service](confi
 
 `Steward extensions` runs the Cobot Magic tasks, AgileX USD tasks, chores and puzzles, and remaining Python extensions in four parallel jobs. The last group also runs RSI and the Steward Harness and Skill tests. Leave these jobs optional in branch protection. Live SAM localization experiments and live Skill tests remain opt-in. [Steward CI workflow](../.github/workflows/ci-steward.yml)
 
+Set `STEWARD_DIAGNOSTICS_DIR` to a local directory to capture failed `cobot_in` scenarios and puzzle pouring tests. Each JSON file contains the test ID, scene, seed, predictions, jobs and gripper closures with measured TCP poses and World attachment events. Puzzle trajectories include up to the last minute of positions and velocities from the start of pouring. Download the `steward-manipulation-*` artifact from the failed extension run within seven days.
+
 ## Windows
 
 Steward runs on Windows with the same commands: `uv sync` installs the `steward` executable under `.venv\Scripts`, and every `.sh` script has a PowerShell counterpart with the same name and arguments. If PowerShell refuses unsigned scripts, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.

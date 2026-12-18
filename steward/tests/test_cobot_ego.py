@@ -49,7 +49,7 @@ def _stop_ego(host, runtime):
         runtime.stop()
 
 
-def _start_ego(stack, root, scenario, body, run_dir):
+def _start_ego(stack, root, scenario, body, run_dir, trace_manipulation=None):
     setup = prepare_body(body)
     host = StewardHost(str(root), scenario=scenario, body=body, speed=math.inf, seed=3, run_dir=run_dir)
     stack.callback(host.stop)
@@ -58,6 +58,8 @@ def _start_ego(stack, root, scenario, body, run_dir):
     link.require_body(body)
     runtime = EgoRuntime(link, setup.model, setup.config, arm=setup.arm)
     stack.callback(_stop_ego, host, runtime)
+    if trace_manipulation:
+        trace_manipulation(host, runtime)
     runtime.start()
     api = ego_api(runtime)
     stack.callback(api.stop)
@@ -293,11 +295,11 @@ def _pumped(host: StewardHost, work):
 
 
 @pytest.fixture
-def cobot_in(kitchen_root, tmp_path, piper_body):
+def cobot_in(kitchen_root, tmp_path, piper_body, trace_manipulation):
     """The twin in a scenario of the kitchen root (or of ``root``), driven by the shared Ego Runtime."""
     with ExitStack() as stack:
         def start(scenario: str, root: str | None = None):
-            host, api = _start_ego(stack, root or kitchen_root, scenario, piper_body, tmp_path)
+            host, api = _start_ego(stack, root or kitchen_root, scenario, piper_body, tmp_path, trace_manipulation)
             _pumped(host, lambda: _explore(api))
             return host, api
 

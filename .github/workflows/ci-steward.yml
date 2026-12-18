@@ -224,8 +224,18 @@ jobs:
         if: ${{ !cancelled() && steps.steward-deps.outcome == 'success' }}
         env:
           STEWARD_LOCALIZATION_EXPERIMENT: "1"
+          STEWARD_DIAGNOSTICS_DIR: ${{ runner.temp }}/steward-manipulation
           SELECTION: ${{ matrix.selection }}
         run: uv run --locked --extra usd python -m pytest tests --steward-suite=extensions -k "$SELECTION" -ra
+
+      - name: Upload failed manipulation traces
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: steward-manipulation-${{ strategy.job-index }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/steward-manipulation/*.json
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Run Steward Harness and Skill tests
         if: ${{ !cancelled() && steps.harness-build.outcome == 'success' }}

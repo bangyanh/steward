@@ -347,7 +347,7 @@ def test_top_face_reads_a_face_in_the_object_frame_and_hides_what_is_occluded():
     ("puzzle-dog", 4, [0.40, 0.05], [0.0, 0.0], 12),
 ])
 def test_the_robot_takes_off_the_lid_and_pours_the_pieces_out_onto_the_table(kitchen_root, tmp_path, scenario, side,
-                                                                              lid_at, pour_at, min_out):
+                                                                              lid_at, pour_at, min_out, trace_manipulation):
     demo_dir = os.environ.get("STEWARD_LOCALIZATION_LIVE_DEMO")
     demo = pathlib.Path(demo_dir) if demo_dir else None
     host = StewardHost(kitchen_root, scenario=scenario, speed=1.0 if demo else math.inf,
@@ -403,6 +403,7 @@ def test_the_robot_takes_off_the_lid_and_pours_the_pieces_out_onto_the_table(kit
                 host.pump(0.05)
             if (demo / "stop").exists() or host.sim is not sim or sim.episode != episode:
                 return
+        trace_manipulation(host, runtime)
         threading.Thread(target=flow, daemon=True).start()
         deadline = time.time() + 300
         while not done.is_set() and time.time() < deadline:
