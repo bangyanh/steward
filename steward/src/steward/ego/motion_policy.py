@@ -651,6 +651,17 @@ class PiperMotionPolicy(PlanarMotionPolicy):
 
     def approach(self, driver: SkillExecutor, plan: dict, xy: list[float], lift: float) -> None:
         """Descend in the exposed drawer gap before approaching a grasp under the cabinet top."""
+        if plan.get("drawerVertical"):
+            # Finish moving forward above the panel so the wrist cannot push the drawer shut.
+            driver._set_joint("lift", max(plan["approachLift"], driver.config.working_lift))
+            driver._set_joint("reach", plan["closeReach"])
+            driver._untilt()
+            driver._settle_for_release()
+            o = driver._state()["odometry"]
+            delta = np.array(xy) - driver._gripper_xy()
+            driver._translate_to(o["x"] + delta[0], o["y"] + delta[1], o["yaw"], tol=driver.config.dock_position_tol)
+            driver._set_joint("lift", lift)
+            return
         if "drawerEntry" not in plan:
             return super().approach(driver, plan, xy, lift)
         driver._set_joint("lift", max(plan["approachLift"], driver.config.working_lift))

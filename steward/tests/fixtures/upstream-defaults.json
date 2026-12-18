@@ -4569,7 +4569,7 @@
     "steward/src/steward/ego/classify.py": "775df9643f963ecd0b5e2c3714e3bd12f748bb30b2cc34d4982da194029fa076",
     "steward/src/steward/ego/cobot_server.py": "edf85468390a0d8654fd767d8a94cad545c583d629f6582ddbf7cf9177c0cfe8",
     "steward/src/steward/ego/cobot_skills.py": "e30e65d31d81d8069535577658ec183cd5cb2642769b6ca5b2d190567d883e2e",
-    "steward/src/steward/ego/esim.py": "a8533bd2a8118279006d00801be50e5c40015715983247961aa124b787888a63",
+    "steward/src/steward/ego/esim.py": "8bc8ba81e7d2175cb006d57f8ac0be4bfa6cf552b05ef59910b85d41882ccae1",
     "steward/src/steward/ego/estimator.py": "c1c5e825fb50bcf3b66d4be00c22c38de07b3ffcc9335b77ae9e747826bfb29f",
     "steward/src/steward/ego/fasten.py": "236891a18e439594a1e5a339dc6ffb1573979f0efcac6da3af21c3fdeb958f6e",
     "steward/src/steward/ego/fasten_geometry.py": "31393cfcb888fa266e2c179507f218b3be1ff760d2e63ab4fae4c3b0e4e4051e",
@@ -4583,7 +4583,7 @@
     "steward/src/steward/ego/runtime.py": "e76a96d9fd114ea65893e95862cfa0eb6871abf3af2fe51fcb38690f6fa18590",
     "steward/src/steward/ego/segmenter.py": "3f64464d4d47859993b71934c37404217a1d511c1080dec11fbb6dabea4658b3",
     "steward/src/steward/ego/server.py": "bea29868c00ec5a73768fdb869cdc55d0015fd99d11d3804b2d99da7e2f8d9ba",
-    "steward/src/steward/ego/skills.py": "ecfc86cb104470ffc316709c8be5ebc7ba6e92c5098174fcb0e8379f39d40024",
+    "steward/src/steward/ego/skills.py": "c22fff999673ec505b645fb0e99b6c948618acca36d042be9fa028385d1eedfd",
     "steward/src/steward/ego/stationary_assembly.py": "595b0a1a1c7c210a6e3407b9869456528e9ed59ef178f73f948790ccba2d8ccc",
     "steward/src/steward/ego/universal_runtime.py": "29c9fcd96bec3b66cbf53f70729b9fd7a041e30ae38f7334a1ec8f40ddb56135",
     "steward/src/steward/net.py": "3514a0d95b5654f4ea43b846a8f04313fc08c08f582c861e8fb4caa1b5a33d51",
@@ -4591,7 +4591,7 @@
     "steward/src/steward/world/chat.py": "0db7da4c19bb1d8ecd5270c99c2c0bc7d28fdbf4e625de466f642ef860f6bf10",
     "steward/src/steward/world/fastening.py": "b27bf53d73d19bd5ec6d8354e6f8aeb356ccd52ff96b09dfe994fa416db3080e",
     "steward/src/steward/world/sensor_cameras.py": "131f092df91b9ac2ce06700027e9b391c6031f7c3ed0d7356a004e94efd210dd",
-    "steward/src/steward/world/sim.py": "604b338120faa33c07ee8dc465aedaece3e1038ad2f73648722f43eeecae6ed7",
+    "steward/src/steward/world/sim.py": "b806b190a1619dbf131bf896fa6cef2553db5907b987a6be13c01ffe41c95c2c",
     "steward/src/steward/world/world_view.py": "76a857bca2fe7e6a32d0348ac1f9a6d3fe4dfb3d603afd9f07b4774fcaaf6ced"
   },
   "harness": {
