@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from test_agilex import imported_profile  # noqa: F401 - shared pytest fixture
+from steward.assembly_profile import enabled as assembly_enabled
 from steward.assets.agilex import agilex_usd
 from steward.assets.cobot import cobot_magic
 from steward.ego.piper_arm import PiperArm
@@ -231,15 +232,19 @@ def test_place_reports_the_posterior_look_before_the_placement_evidence(monkeypa
     executor._setpoints = {'lift': .85, 'reach': .3}
     monkeypatch.setattr(executor, '_tick', tick)
     for name in ('_dock', '_restore_planned_reach', '_align_lateral', '_reach_out', '_reach_over',
-                 '_wait', '_exit_long_reach', '_backoff', '_translate_to', '_set_joint', '_ramp_joint'):
+                 '_exit_long_reach', '_translate_to', '_set_joint', '_ramp_joint'):
         monkeypatch.setattr(executor, name, lambda *args, **kwargs: None)
     monkeypatch.setattr(executor, '_over_support', lambda plan: True)
+    monkeypatch.setattr(executor, '_wait', lambda duration: commands.append('wait'))
+    monkeypatch.setattr(executor, '_backoff', lambda plan: commands.append('backoff'))
     plan = {'spot': [.6, 0, .85], 'lift': .85, 'object': 'piece', 'support': 'table',
             'turnLift': .6, 'wristRoll': 0.0}
     job = Job('j', 'place', 'r')
     executor._place(job, plan)
     assert order == ['posterior', 'placement']  # the look precedes the evidence report
-    assert {'gripper': 'open'} in commands  # the release itself is untouched
+    opened = commands.index({'gripper': 'open'})
+    if not assembly_enabled():
+        assert commands[opened + 1] == 'backoff'
     assert job.posterior['observed'] is True and job.posterior['p'][2] == pytest.approx(.78)
     assert 'unverified' not in job.message
     assert 'observed at' in job.message

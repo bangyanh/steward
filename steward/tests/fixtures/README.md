@@ -4,7 +4,7 @@ English | [中文](README.zh.md)
 
 The [Steward defaults after #73](https://github.com/hengliao1972/steward/pull/73) and the [Doro body controls](https://github.com/hengliao1972/steward/pull/71) define the original reference in `upstream-defaults.json`. It records both robot models, runtime and fastening defaults, sideboard geometry, the screw-driving call trace, default-branch AST fingerprints and Harness tools and cameras. Visual files use paths relative to `steward/assets`. The comparison allows one machine epsilon of absolute error in Cobot capsule quaternions across CPU architectures.
 
-The default-branch AST fingerprints cover the shared modules at [64d99805c5](https://github.com/hengliao1972/steward/commit/64d99805c58424495b7edd67c8498ff75ee3bb57), with updates to drawer and flip planning in `ego/esim.py`, piece targeting in `ego/skills.py` and hollow rim detection in `world/sim.py`.
+The default-branch AST fingerprints cover the shared modules at [64d99805c5](https://github.com/hengliao1972/steward/commit/64d99805c58424495b7edd67c8498ff75ee3bb57), with updates to drawer and flip planning in `ego/esim.py`, piece targeting and release timing in `ego/skills.py` and hollow rim detection in `world/sim.py`.
 
 Set `STEWARD_REFERENCE_REF` to the approved upstream Git ref. Run the following from the repository root with Python 3.11, NumPy, pytest and Node.js available.
 

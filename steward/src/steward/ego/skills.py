@@ -2845,11 +2845,9 @@ class SkillExecutor:
             insert_release = bool(plan.get("insert") or plan.get("insertRelease"))
             if insert_release:
                 self._wait(self.config.insert_release_wait_s)
-            else:
+            elif "turnLift" not in plan:
+                # A tilted jaw under a flipped piece must back away as the fingers open.
                 self._wait(self.config.release_wait_s)
-                # Flip-in-air: let the piece finish falling before any exit motion.
-                if "turnLift" in plan:
-                    self._wait(max(0.5, self.config.release_wait_s))
             job.log.append(f"released {plan['object']} on {plan['support']}")
             if plan.get('stayNear') and 'turnLift' not in plan:
                 # Clear vertically before retracting, but keep the base at this work
