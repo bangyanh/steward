@@ -2142,10 +2142,10 @@ class SkillExecutor:
         if tilted or plan.get("piperFlatEdge"):
             self._restore_planned_reach(plan, target["p"][:2])
         if tilted:
-            # Hard cap: deep-drawer approaches were sized ≤0.50 m; never extend past that while tilted. A fixed root
-            # cannot shorten its reach by moving: its tilted reach is the one the plan checked on the arm's table.
+            # Preserve a longer reach checked for a tilted flip so the base stays clear of the box.
+            limit = max(0.50, plan.get("closeReach", 0.0))
             for _ in range(0 if self.config.fixed_root or plan.get("piperRim") else 8):
-                if self._reach_to(target["p"][:2]) <= 0.50:
+                if self._reach_to(target["p"][:2]) <= limit:
                     break
                 o = self._state()["odometry"]
                 fwd = (math.cos(o["yaw"]), math.sin(o["yaw"]))
