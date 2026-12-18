@@ -4561,7 +4561,7 @@
   ],
   "default_ast_sha256": {
     "steward/src/steward/assets/generators.py": "e592b3b6fd326f47165a30f17494331533648ad86cf24dd8e8abd72523f57c0f",
-    "steward/src/steward/authoring/service.py": "6e0f07d2f76ecc6a792575e832afd5ba53f8e2cffba1219e7d71b9a4633ddd43",
+    "steward/src/steward/authoring/service.py": "e7b6430ed81e0c42861faad5895b612490e38c33f58894bbfbe83d109dd09302",
     "steward/src/steward/chores.py": "087f6847fc92d5362affd0e49c9fe0e872829ec72cb4ba2c4bea90afde41e669",
     "steward/src/steward/diagnosis.py": "86a18143a7bf69c0a8513a1bde4ee633c13576cfd153c5ac7421ea328d4aeb4b",
     "steward/src/steward/ego/assemble.py": "d265ed2bf51bb7cf50c6c64f7c1d757a6d3321e0f8f59bcba7bd09a8983c85a0",
@@ -4582,17 +4582,17 @@
     "steward/src/steward/ego/providers/geometric_masks.py": "7544dbf744e671c324a8c217a953d8266d4e3bdf436655304d3817e053809026",
     "steward/src/steward/ego/runtime.py": "e76a96d9fd114ea65893e95862cfa0eb6871abf3af2fe51fcb38690f6fa18590",
     "steward/src/steward/ego/segmenter.py": "3f64464d4d47859993b71934c37404217a1d511c1080dec11fbb6dabea4658b3",
-    "steward/src/steward/ego/server.py": "4ced35ba96d8d412ddea6a1399e42fbdcbd197c6f9c4fb1c5d65bd7511c82161",
+    "steward/src/steward/ego/server.py": "bea29868c00ec5a73768fdb869cdc55d0015fd99d11d3804b2d99da7e2f8d9ba",
     "steward/src/steward/ego/skills.py": "ecfc86cb104470ffc316709c8be5ebc7ba6e92c5098174fcb0e8379f39d40024",
     "steward/src/steward/ego/stationary_assembly.py": "595b0a1a1c7c210a6e3407b9869456528e9ed59ef178f73f948790ccba2d8ccc",
     "steward/src/steward/ego/universal_runtime.py": "29c9fcd96bec3b66cbf53f70729b9fd7a041e30ae38f7334a1ec8f40ddb56135",
     "steward/src/steward/net.py": "3514a0d95b5654f4ea43b846a8f04313fc08c08f582c861e8fb4caa1b5a33d51",
-    "steward/src/steward/scene/mjcf.py": "f2704bd9910e2ccd806ed7b38c7f62f7f9eac1d151a744e802cf47d636b88819",
-    "steward/src/steward/world/chat.py": "88d4b614d13fb7778c6bab040e182e1dca830603c2aaa8642f7758325adcd70d",
+    "steward/src/steward/scene/mjcf.py": "aa7855c9bfe5ff183e1ffd422aeab21a90cb8dfd3ac41d7bdac338b7d1e68955",
+    "steward/src/steward/world/chat.py": "0db7da4c19bb1d8ecd5270c99c2c0bc7d28fdbf4e625de466f642ef860f6bf10",
     "steward/src/steward/world/fastening.py": "b27bf53d73d19bd5ec6d8354e6f8aeb356ccd52ff96b09dfe994fa416db3080e",
     "steward/src/steward/world/sensor_cameras.py": "131f092df91b9ac2ce06700027e9b391c6031f7c3ed0d7356a004e94efd210dd",
-    "steward/src/steward/world/sim.py": "b3dc6a6faf57101821de8c83ac4ddeb3de6bcb7bacde15ce7111a94c275f47c4",
-    "steward/src/steward/world/world_view.py": "66e653ac4a137d341cb2bbbe3d7fec50e5e128c7660e611bb96363719d696be9"
+    "steward/src/steward/world/sim.py": "604b338120faa33c07ee8dc465aedaece3e1038ad2f73648722f43eeecae6ed7",
+    "steward/src/steward/world/world_view.py": "76a857bca2fe7e6a32d0348ac1f9a6d3fe4dfb3d603afd9f07b4774fcaaf6ced"
   },
   "harness": {
     "tools": [

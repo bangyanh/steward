@@ -2,7 +2,9 @@
 
 [English](README.md) | 中文
 
-[合入 #73 后的 Steward 默认值](https://github.com/hengliao1972/steward/pull/73)和 [Doro 本体控制](https://github.com/hengliao1972/steward/pull/71)共同确定 `upstream-defaults.json` 的参考数据。该文件记录两种机器人模型、运行时与紧固默认值、餐边柜几何、螺钉驱动调用轨迹、默认分支 AST 指纹，以及 Harness 工具和相机。视觉资源路径以 `steward/assets` 为基准。跨 CPU 架构比较 Cobot 胶囊体四元数时，允许的绝对误差为一个机器精度单位。
+[合入 #73 后的 Steward 默认值](https://github.com/hengliao1972/steward/pull/73)和 [Doro 本体控制](https://github.com/hengliao1972/steward/pull/71)共同确定了 `upstream-defaults.json` 的初始参考数据。该文件记录两种机器人模型、运行时与紧固默认值、餐边柜几何、螺钉驱动调用轨迹、默认分支 AST 指纹，以及 Harness 工具和相机。视觉资源路径以 `steward/assets` 为基准。跨 CPU 架构比较 Cobot 胶囊体四元数时，允许的绝对误差为一个机器精度单位。
+
+默认分支 AST 指纹对应 [64d99805c5](https://github.com/hengliao1972/steward/commit/64d99805c58424495b7edd67c8498ff75ee3bb57) 中的共享模块。
 
 将 `STEWARD_REFERENCE_REF` 设为已确认的上游 Git 引用。从仓库根目录执行以下命令，需要 Python 3.11、NumPy、pytest 和 Node.js。
 

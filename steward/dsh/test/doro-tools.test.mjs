@@ -714,6 +714,8 @@ test('a withdrawn tool yields measured head drop and keeps fastening unverified'
   const { tool, inHand, target, after, withdrawn, baseBefore, baseAfter, baseReleased,
     handBefore, beforePress, stand, press, pressActions } = fitTrace
   let phase = 0
+  const executed = []
+  const cancelled = []
   const task = { calls: 0, step: 0, observations: new Map(), rejectedPlans: 0 }
   const captured = []
   const ego = {
@@ -722,9 +724,10 @@ test('a withdrawn tool yields measured head drop and keeps fastening unverified'
     bodyFeedback: async () => [handBefore, beforePress, press.postcondition.bodyFeedback][phase],
     previewBlock: async () => ({ feasible: true }),
     executeBlock: async actions => {
-      if (phase === 1) assert.deepEqual(actions, pressActions)
+      executed.push(actions)
       return [stand, press][phase++]
     },
+    cancelBlock: async key => { cancelled.push(key) },
     observe: async (_signal, camera, refresh) => {
       captured.push([camera, refresh])
       if (camera === 'hand_camera') return phase === 1 ? inHand : withdrawn
@@ -755,6 +758,11 @@ test('a withdrawn tool yields measured head drop and keeps fastening unverified'
   assert.equal((await pressOn(1)).feasible, false)
   const plan = await pressOn(0)
   const done = await call('Execute', { planStep: plan.step })
+  assert.deepEqual(cancelled, [])
+  const dock = executed[1][3]
+  // The trigonometric approach calculation can round x one ULP apart across CPUs.
+  assert.ok(Math.abs(dock.x - pressActions[3].x) <= Number.EPSILON, `Unexpected dock x: ${dock.x}`)
+  assert.deepEqual(executed[1], pressActions.with(3, { ...pressActions[3], x: dock.x }))
   assert.equal(done.evidence.status, 'unknown')
   const post = await inspect(true)
   assert.deepEqual(JSON.parse(JSON.stringify(post)), post)

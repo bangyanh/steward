@@ -152,12 +152,12 @@ def test_default_shared_code_matches_upstream():
     paths = sorted(p for p in (SOURCE / 'steward').rglob('*.py')
                    if 'enabled as _assembly_enabled' in p.read_text())
     assert paths
+    fingerprints = {}
     for path in paths:
         relative = path.relative_to(ROOT).as_posix()
         actual_tree = _DefaultBranch().visit(ast.parse(path.read_text()))
-        digest = hashlib.sha256(ast.dump(actual_tree).encode()).hexdigest()
-        assert digest == upstream_reference()['default_ast_sha256'][relative], relative
-    assert {p.relative_to(ROOT).as_posix() for p in paths} == set(upstream_reference()['default_ast_sha256'])
+        fingerprints[relative] = hashlib.sha256(ast.dump(actual_tree).encode()).hexdigest()
+    assert fingerprints == upstream_reference()['default_ast_sha256']
 
 
 @pytest.mark.steward_extension
