@@ -619,6 +619,23 @@ def test_piper_distinguishes_a_piece_with_uncertain_position_from_a_lid():
     assert planner._pour_half_sizes(es.find(piece.id)) == pytest.approx((0.03, 0.03))
 
 
+def test_piper_limits_upward_grasp_corrections_below_the_box_rim():
+    from steward.ego.esim import Esim
+    from steward.ego.piper_arm import PiperArmConfig
+
+    model = steward_bot().to_dict()
+    est = EgoEstimator(robot_model=model)
+    box = _track("e:1", "box", [0.8, 0.0, 0.775], [0.27, 0.27, 0.05])
+    piece = _track("e:2", "puzzle_piece", [0.8, 0.0, 0.76], [0.06, 0.06, 0.006])
+    est.tracks = {box.id: box, piece.id: piece}
+    est.annotate(box.id, "box", ["graspable", "container", "receptacle", "pourable"])
+    planner = Esim(model)
+    planner.piper_detections = PiperArmConfig()
+    receipt = planner.predict(est.to_scene(), "pick", {"target": piece.id})
+    assert receipt["feasible"], receipt["issues"]
+    assert receipt["plan"]["liftMax"] == pytest.approx(0.763 + planner.config.edge_grasp_depth)
+
+
 def test_piper_rim_grasp_uses_the_measured_edge_across_position_uncertainties():
     from steward.ego.esim import Esim
     from steward.ego.piper_arm import PiperArmConfig

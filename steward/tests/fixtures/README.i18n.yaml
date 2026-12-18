@@ -3,5 +3,5 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write steward/tests/fixtures/README.md
 /assembly-reference-fixtures:
-  en: 39e090f8ba8d9cf6
-  zh: 4b5bd142633bd0b8
+  en: 1478393d8d0d69b6
+  zh: 16e2d356453e14ba

@@ -45,7 +45,7 @@ class OrientationArm(Arm):
         return super().reachable_path(targets, start_joints=start_joints)
 
 
-@pytest.mark.parametrize('x, enabled', [(2.485, True), (2.50, True), (2.3, True), (2.485, False)])
+@pytest.mark.parametrize('x, enabled', [(2.485, True), (2.50, True), (2.525, True), (2.3, True), (2.485, False)])
 def test_drawer_entry_uses_a_tilted_front_grasp_only_under_the_cabinet_top(monkeypatch, x, enabled):
     covered = x >= 2.45
     scene, esim = _drawer_entry_scene(monkeypatch, covered, enabled)
